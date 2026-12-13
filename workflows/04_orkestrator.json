@@ -1,0 +1,1181 @@
+{
+  "name": "ders hazırlık 2.0 – Orkestratör",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "4c0d276a-408e-4622-b440-bc06f5d5b40b",
+      "name": "Her Pazar 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        32,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "021df93a-d835-4ec1-bfd9-724e1545f446",
+              "name": "baseUrl",
+              "value": "https://KENDI-N8N-ADRESINIZ.app.n8n.cloud",
+              "type": "string"
+            },
+            {
+              "id": "625a9e7a-eae9-40a0-88ba-627617333e6a",
+              "name": "haber_adedi",
+              "value": 8,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2ef22346-ab81-49d8-adcf-bd83ec44feec",
+      "name": "Ayarlar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        256,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// === YAKLAŞAN DERSİ BUL (v2): Ders_Takvimi sekmesinden önümüzdeki 7 gün içindeki ilk dersi seçer ve ilk mesajı kurar ===\n// Ders takvimi artık tek kaynaktan (Sheets) okunur; proaktif koç da aynı sekmeyi kullanır.\nconst Z = 'Europe/Istanbul';\nconst bugun = $now.setZone(Z).startOf('day');\nconst ayar = $('Ayarlar').first().json;\nconst PENCERE_GUN = 7;\nconst tarihOku = s => {\n  const t = String(s ?? '').trim().slice(0, 10);\n  if (!t) return null;\n  let d = DateTime.fromISO(t, { zone: Z });\n  if (!d.isValid) d = DateTime.fromFormat(t, 'dd.MM.yyyy', { zone: Z });\n  return d.isValid ? d.startOf('day') : null;\n};\nconst kavramAd = new Map($('Kavramları Oku').all().map(i => i.json).filter(r => r.Kavram_ID)\n  .map(r => [String(r.Kavram_ID).trim().toUpperCase(), String(r.Kavram_Adi || '')]));\n\nconst ders = $('Ders Takvimini Oku').all().map(i => i.json).filter(r => r.Tarih && r.Konu)\n  .map(r => ({ dt: tarihOku(r.Tarih), konu: String(r.Konu).trim(), haber_sorgusu: String(r.Haber_Sorgusu || '').trim(),\n               on_kosul: String(r.On_Kosul_Kavramlar || '').split(/[,;\\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean) }))\n  .filter(d => d.dt)\n  .map(d => ({ ...d, kalan: Math.round(d.dt.diff(bugun, 'days').days) }))\n  .filter(d => d.kalan >= 0 && d.kalan <= PENCERE_GUN)\n  .sort((a, b) => a.kalan - b.kalan)[0];\n\n// Bu hafta ders yoksa akış burada durur, hocaya boş e-posta gitmez\nif (!ders) return [];\n\nconst tarih = ders.dt.toFormat('yyyy-MM-dd');\nconst conv = `ders-${tarih}-${$now.setZone(Z).toFormat('yyyyMMddHHmmss')}`;\n// Ajanlar arası mesaj zarfı (FIPA-ACL benzeri)\nconst mesaj = {\n  performative: 'request',\n  sender: 'orkestrator',\n  receiver: 'veri-toplama-ajani',\n  conversation_id: conv,\n  message_id: `orkestrator-${Date.now()}`,\n  timestamp: $now.toISO(),\n  content: { konu: ders.konu, haber_sorgusu: ders.haber_sorgusu || ders.konu, on_kosul: ders.on_kosul, adet: ayar.haber_adedi }\n};\nreturn [{\n  json: {\n    baseUrl: ayar.baseUrl,\n    ders_tarihi: tarih,\n    kalan_gun: ders.kalan,\n    konu: ders.konu,\n    on_kosul: ders.on_kosul,\n    on_kosul_adlari: ders.on_kosul.map(id => kavramAd.get(id) || id),\n    conversation_id: conv,\n    mesaj_veri: mesaj,\n    mesaj_gecmisi: [mesaj]\n  }\n}];"
+      },
+      "id": "9f8ea88a-83a5-4a0b-98b0-6c06b9ddaf5c",
+      "name": "Yaklaşan Dersi Bul",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Yaklaşan Dersi Bul').first().json.baseUrl }}/webhook/ders-veri-toplama",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.mesaj_veri) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "0847df0b-654c-4835-87f3-a7f65ef01b51",
+      "name": "Veri Toplama Ajanını Çağır",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        864
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Ajan Anahtarı"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Ayarları Oku').first().json.Hoca_Email || 'ogretmen@ornek.com' }}",
+        "subject": "={{ $json.brifing.subject }}",
+        "message": "={{ $json.html_son }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "805863b6-773b-43b6-9004-3c67d5d2ad59",
+      "name": "Hocaya Brifing Gönder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4000,
+        864
+      ],
+      "webhookId": "900eca64-0597-46c7-8ed9-5edcca033c50",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ayarlar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Ayarları Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        864
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "0037a7ea-65a1-480e-b891-ac9bdc27ae46",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ders_Takvimi",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Ders Takvimini Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        704,
+        864
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "b3539c68-1eb3-4a99-82d1-9a55b6636ccd",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Kavramlar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Kavramları Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        912,
+        864
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "b8cfe359-5874-4751-ad70-d860cc5dd3a1",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Kavram_Hakimiyet",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Hakimiyeti Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1136,
+        864
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "66bc8cc7-b417-45d1-92d5-4df21639e8a8",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sayfa1"
+        },
+        "options": {}
+      },
+      "name": "Öğrencileri Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        864
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "67d59960-d728-4ee4-8b86-ea543d02e3db",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === ANALİZ MESAJINI HAZIRLA: veri ajanının yanıtını doğrular, analiz ajanına mesajı kurar ===\nconst d = $('Yaklaşan Dersi Bul').first().json;\nconst y = $json;\nif (y.performative !== 'inform' || !y.content) throw new Error(`Orkestratör: Veri Toplama Ajanı beklenmeyen yanıt verdi (${y.performative || 'zarf yok'})`);\nif (y.conversation_id !== d.conversation_id) throw new Error('Orkestratör: yanıt başka bir görüşmeye ait');\nconst mesaj = {\n  performative: 'request', sender: 'orkestrator', receiver: 'analiz-ajani',\n  conversation_id: d.conversation_id, message_id: `orkestrator-${Date.now()}`, timestamp: $now.toISO(),\n  content: {\n    ders: { tarih: d.ders_tarihi, konu: d.konu, on_kosul: d.on_kosul, on_kosul_adlari: d.on_kosul_adlari, kalan_gun: d.kalan_gun },\n    haberler: y.content.haberler, sinif: y.content.sinif, genisletildi: Boolean(y.content.genisletildi), son_tur: false\n  }\n};\nreturn [{ json: { mesaj_analiz: mesaj, mesaj_gecmisi: [...d.mesaj_gecmisi, y, mesaj] } }];"
+      },
+      "name": "Analiz Mesajını Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        864
+      ],
+      "id": "22b54526-91bf-4e6b-ab48-55b7d6893fa5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Yaklaşan Dersi Bul').first().json.baseUrl }}/webhook/ders-analiz",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.mesaj_analiz) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "name": "Analiz Ajanını Çağır",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        864
+      ],
+      "id": "952769d3-e288-46fe-ae98-9a23cc3a588a",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Ajan Anahtarı"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === ANALİZ YANITINI OKU: brifing geldi mi, yoksa analiz ajanı ek veri mi istedi? ===\nconst onceki = $('Analiz Mesajını Hazırla').first().json;\nconst y = $json;\nconst gecmis = [...onceki.mesaj_gecmisi, y];\nif (y.performative === 'request_more') {\n  // Analiz ajanının talebini veri toplama ajanına ilet (orkestratör aracı rolünde)\n  const d = $('Yaklaşan Dersi Bul').first().json;\n  const mesaj = {\n    performative: 'request', sender: 'orkestrator', receiver: 'veri-toplama-ajani',\n    conversation_id: d.conversation_id, message_id: `orkestrator-${Date.now()}`, timestamp: $now.toISO(),\n    content: { ...d.mesaj_veri.content, anahtar_kelimeler: y.content?.anahtar_kelimeler || [], adet: 15 }\n  };\n  return [{ json: { ek_veri_istendi: true, mesaj_veri2: mesaj, mesaj_gecmisi: [...gecmis, mesaj] } }];\n}\nif (y.performative !== 'inform' || !y.content?.html_brifing) throw new Error(`Orkestratör: Analiz Ajanı beklenmeyen yanıt verdi (${y.performative || 'zarf yok'})`);\nreturn [{ json: { ek_veri_istendi: false, brifing: y.content, mesaj_gecmisi: gecmis } }];"
+      },
+      "name": "Analiz Yanıtını Oku",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        864
+      ],
+      "id": "a750c169-124e-49d4-a829-676872d51824"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "9f625e36-2b12-4fce-aa58-194352473b93",
+              "leftValue": "={{ $json.ek_veri_istendi }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Ek Veri İstendi mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2672,
+        864
+      ],
+      "id": "626b68b2-3a05-4cef-8ff7-7ef293e8b767"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Yaklaşan Dersi Bul').first().json.baseUrl }}/webhook/ders-veri-toplama",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.mesaj_veri2) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "name": "Veri Ajanını Yeniden Çağır",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2896,
+        688
+      ],
+      "id": "ef6e6f47-8f0f-4f92-958f-4699b1256060",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Ajan Anahtarı"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === ANALİZ MESAJINI YENİDEN HAZIRLA: yeni haberlerle ikinci (son) tur ===\nconst onceki = $('Analiz Yanıtını Oku').first().json;\nconst ilk = $('Analiz Mesajını Hazırla').first().json.mesaj_analiz;\nconst y = $json;\nif (y.performative !== 'inform' || !y.content) throw new Error(`Orkestratör: Veri Toplama Ajanı ikinci turda beklenmeyen yanıt verdi (${y.performative || 'zarf yok'})`);\nconst mesaj = {\n  ...ilk, message_id: `orkestrator-${Date.now()}`, timestamp: $now.toISO(),\n  content: { ...ilk.content, haberler: y.content.haberler, genisletildi: true, son_tur: true }\n};\nreturn [{ json: { mesaj_analiz2: mesaj, mesaj_gecmisi: [...onceki.mesaj_gecmisi, y, mesaj] } }];"
+      },
+      "name": "Analiz Mesajını Yeniden Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        688
+      ],
+      "id": "6c6ff9dd-d735-4610-bff9-72ef91c8f576"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Yaklaşan Dersi Bul').first().json.baseUrl }}/webhook/ders-analiz",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.mesaj_analiz2) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "name": "Analiz Ajanını Yeniden Çağır",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3344,
+        688
+      ],
+      "id": "37bb08bf-0357-401e-839b-b1d6af5140d3",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Ajan Anahtarı"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === BRİFİNGİ SEÇ: ikinci tur yapıldıysa onun brifingini, yapılmadıysa ilk brifingi alır ===\nlet sonuc;\ntry {\n  const y = $('Analiz Ajanını Yeniden Çağır').first().json;\n  const onceki = $('Analiz Mesajını Yeniden Hazırla').first().json;\n  if (y.performative !== 'inform' || !y.content?.html_brifing) throw new Error(`Orkestratör: Analiz Ajanı ikinci turda beklenmeyen yanıt verdi (${y.performative || 'zarf yok'})`);\n  sonuc = { brifing: y.content, mesaj_gecmisi: [...onceki.mesaj_gecmisi, y], tur: 2 };\n} catch (e) {\n  if (String(e.message).startsWith('Orkestratör')) throw e;\n  const ilk = $('Analiz Yanıtını Oku').first().json;\n  sonuc = { brifing: ilk.brifing, mesaj_gecmisi: ilk.mesaj_gecmisi, tur: 1 };\n}\nreturn [{ json: sonuc }];"
+      },
+      "name": "Brifingi Seç",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3552,
+        864
+      ],
+      "id": "e9d82079-a6cb-4261-bbf0-596f04be7cae"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === AKRAN EŞLEŞTİR (işbirlikçi öneri): ön koşul kavramda güçlü öğrenciyi zayıf olanla eşleştirir ===\n// Bu bölümü yapay zekâ değil kod hazırlar; öğrenci adları hiçbir modele gönderilmez.\nconst s = $json;\nconst d = $('Yaklaşan Dersi Bul').first().json;\nconst sayi = v => { const t = String(v ?? '').trim().replace(',', '.'); return (t === '' || isNaN(Number(t))) ? null : Number(t); };\nconst k = x => String(x ?? '').toLowerCase().trim();\nconst esc = x => String(x).replace(/[<>&]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));\nconst adlar = new Map($('Öğrencileri Oku').all().map(i => i.json).filter(r => r.Iletisim_Kanali)\n  .map(r => [k(r.Iletisim_Kanali), String(r.Ogrenci_Adi || 'Öğrenci')]));\nconst hak = $('Hakimiyeti Oku').all().map(i => i.json).filter(r => r.Email && r.Kavram_ID && adlar.has(k(r.Email)));\n\nconst satirlar = [];\nd.on_kosul.forEach((id, i) => {\n  const rs = hak.filter(r => String(r.Kavram_ID).trim().toUpperCase() === id && sayi(r.Skor) !== null);\n  const guclu = rs.filter(r => sayi(r.Skor) >= 0.75).sort((a, b) => sayi(b.Skor) - sayi(a.Skor));\n  const zayif = rs.filter(r => sayi(r.Skor) < 0.5).sort((a, b) => sayi(a.Skor) - sayi(b.Skor));\n  const kullanim = new Map();   // bir güçlü öğrenci en çok 2 arkadaşına destek olur\n  zayif.forEach(z => {\n    const g = guclu.find(x => k(x.Email) !== k(z.Email) && (kullanim.get(k(x.Email)) || 0) < 2);\n    if (!g) return;\n    kullanim.set(k(g.Email), (kullanim.get(k(g.Email)) || 0) + 1);\n    satirlar.push(`<tr><td>${esc(d.on_kosul_adlari[i])}</td><td>${esc(adlar.get(k(g.Email)))}</td><td>${esc(adlar.get(k(z.Email)))}</td></tr>`);\n  });\n});\n\nlet bolum = '';\nif (satirlar.length) {\n  bolum = `<h3>6. Akran Eşleştirme Önerisi</h3>\n<p>Ön koşul kavramlarda güçlü olan öğrencilerle desteğe ihtiyacı olanları eşleştirdim. Bu tabloyu yapay zekâ değil sistem hazırladı; öğrenci adları hiçbir yapay zekâ modeline gönderilmedi.</p>\n<table style=\"border-collapse:collapse;font-size:14px\" border=\"1\" cellpadding=\"6\"><tr style=\"background:#f3f3f3\"><th>Kavram</th><th>Destek olabilecek</th><th>Desteğe ihtiyacı olan</th></tr>${satirlar.slice(0, 15).join('')}</table>`;\n}\nconst govde = s.brifing.html_brifing;\nconst yer = govde.lastIndexOf('<hr style');\nconst html = bolum && yer > 0 ? govde.slice(0, yer) + bolum + govde.slice(yer) : govde;\nreturn [{ json: { ...s, html_son: html, akran_eslesme_sayisi: satirlar.length } }];"
+      },
+      "name": "Akran Eşleştir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3776,
+        864
+      ],
+      "id": "88cd14e6-33fd-433e-b3c9-244ba780d692"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === MESAJ LOGU: görüşmedeki tüm ajan mesajlarını Ajan_Log'a yazılacak satırlara açar (izlenebilirlik) ===\nconst Z = 'Europe/Istanbul';\nconst gecmis = $('Brifingi Seç').first().json.mesaj_gecmisi || [];\nconst ozet = m => {\n  const c = m.content || {};\n  if (m.performative === 'request' && m.receiver === 'veri-toplama-ajani')\n    return `Veri istendi: \"${c.konu}\"${(c.anahtar_kelimeler || []).length ? ` | anahtar kelimeler: ${c.anahtar_kelimeler.join(', ')}` : ''}`;\n  if (m.sender === 'veri-toplama-ajani')\n    return `${c.haber_sayisi} haber, ${c.sinif?.olculen_ogrenci ?? 0} öğrencinin kavram ölçümü${c.genisletildi ? ' (ajan aramayı kendi kararıyla genişletti)' : ''}`;\n  if (m.performative === 'request' && m.receiver === 'analiz-ajani')\n    return `Analiz istendi (${(c.haberler || []).length} haber${c.son_tur ? ', son tur' : ''})`;\n  if (m.performative === 'request_more') return `Ek veri istendi: ${c.sebep || ''}`;\n  if (m.sender === 'analiz-ajani') return `Brifing hazır: ${c.subject || ''}`;\n  return '';\n};\nreturn gecmis.map(m => {\n  const t = DateTime.fromISO(String(m.timestamp || ''));\n  return { json: {\n    zaman: (t.isValid ? t : $now).setZone(Z).toFormat('yyyy-MM-dd HH:mm:ss'),\n    conversation_id: m.conversation_id, gonderen: m.sender, alici: m.receiver, performative: m.performative, ozet: ozet(m)\n  } };\n});"
+      },
+      "name": "Mesaj Logunu Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4224,
+        864
+      ],
+      "id": "5f5368a6-e028-4437-baf4-bf9735d80ae1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ajan_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Zaman": "={{ $json.zaman }}",
+            "Conversation_ID": "={{ $json.conversation_id }}",
+            "Gonderen": "={{ $json.gonderen }}",
+            "Alici": "={{ $json.alici }}",
+            "Performative": "={{ $json.performative }}",
+            "Ozet": "={{ $json.ozet }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Zaman",
+              "displayName": "Zaman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Conversation_ID",
+              "displayName": "Conversation_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Gonderen",
+              "displayName": "Gonderen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Alici",
+              "displayName": "Alici",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Performative",
+              "displayName": "Performative",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Ozet",
+              "displayName": "Ozet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Ajan Loguna Yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        4432,
+        864
+      ],
+      "id": "be756139-a242-4c86-bbaa-8dd9505b0675",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst hataSiniflandir = (hata, dugum = '') => {\n  const h = (hata && typeof hata === 'object') ? hata : { message: String(hata || '') };\n  const mesaj = String(h.message || h.description || h.error || JSON.stringify(h)).slice(0, 500);\n  const kod = Number(h.httpCode || h.status || h.statusCode || (mesaj.match(/\\b(401|403|404|429|5\\d\\d)\\b/) || [])[1] || 0);\n  const m = mesaj.toLowerCase(), d = String(dugum).toLowerCase();\n  const servis = (/ajan - |eleştirmen|brifing yaz|deepseek|llm/.test(d) || /deepseek/.test(m)) ? 'DeepSeek'\n    : (/ajanını|webhook/.test(d) || /authorization data is wrong/.test(m)) ? 'Ajan Anahtarı'\n    : 'Google';\n  let tur = 'genel';\n  if (kod === 401 || kod === 403 || /unauthori|forbidden|invalid_grant|invalid api key|authentication|credential|token has been expired|insufficient permission|authorization data is wrong|\\(yetki\\)/.test(m)) tur = 'yetki';\n  else if (kod === 429 || kod === 402 || /rate limit|quota|too many requests|insufficient balance|kota\\/bakiye/.test(m)) tur = 'kota';\n  else if (kod >= 500 || /timeout|timed out|econn|enotfound|socket hang up|unavailable|bad gateway/.test(m)) tur = 'servis';\n  else if (/json|unexpected token|cannot read|undefined|geçersiz|invalid|eksik alan/.test(m)) tur = 'veri';\n  const YETKI = {\n    'Google': \"1) n8n'de sol menüden Credentials (Kimlik bilgileri) bölümünü açın.\\n2) \\\"Google account\\\", \\\"Gmail account\\\" ve \\\"Google Sheets account\\\" kayıtlarını sırayla açın.\\n3) \\\"Sign in with Google\\\" düğmesiyle öğretmen hesabından yeniden izin verin.\\n4) Akışı bir kez elle çalıştırıp kontrol edin.\",\n    'DeepSeek': \"1) platform.deepseek.com adresinde API Keys bölümünden yeni bir anahtar oluşturun; bakiyeyi de kontrol edin.\\n2) n8n → Credentials → \\\"DeepSeek account\\\" kaydını açıp yeni anahtarı yapıştırın.\\n3) Akışı bir kez elle çalıştırın.\",\n    'Ajan Anahtarı': \"1) n8n → Credentials → \\\"Ajan Anahtarı\\\" kaydını açın.\\n2) Orkestratör, Veri Toplama ve Analiz akışlarının aynı kaydı kullandığını kontrol edin.\\n3) Veri Toplama ve Analiz akışlarının yayımda (Published) olduğundan emin olun.\"\n  };\n  const ADIM = {\n    kota: 'Servis kısa sürede çok fazla istek aldı ya da kota/bakiye doldu. Sistem bir sonraki çalışmada kendiliğinden yeniden deneyecek; sorun sürerse kotayı/bakiyeyi kontrol edin.',\n    servis: 'Dış servis geçici olarak yanıt vermiyor. Sistem 3 kez yeniden denedi; bir sonraki çalışmada kendiliğinden tekrar deneyecek. Sizin bir şey yapmanız gerekmiyor.',\n    veri: 'Beklenen biçimde olmayan bir veri geldi. Sheets sekmelerinde sütun adlarının değişmediğini ve hücrelerin doğru biçimde olduğunu kontrol edin.',\n    genel: 'Beklenmeyen bir hata oluştu. Aşağıdaki bağlantıdan yürütmeyi açıp kırmızı düğüme bakın.'\n  };\n  const BASLIK = { yetki: 'Yetkilendirme hatası', kota: 'Kota / istek sınırı', servis: 'Servis erişilemiyor', veri: 'Geçersiz veri', genel: 'Beklenmeyen hata' };\n  const servisSon = (servis === 'Google' && (tur === 'veri' || tur === 'genel')) ? 'Sistem' : servis;\n  return { tur, baslik: BASLIK[tur], servis: servisSon, kod, mesaj, adimlar: tur === 'yetki' ? YETKI[servis] : ADIM[tur] };\n};\n// Aynı uyarı 6 saat içinde tekrar mail olarak gitmesin (her 15 dakikada çalışan akışlar için)\nconst tekrarSiniri = (anahtar, saat = 6) => {\n  const s = $getWorkflowStaticData('global');\n  s.uyarilar = s.uyarilar || {};\n  const simdi = Date.now(), son = s.uyarilar[anahtar] || 0;\n  if (simdi - son < saat * 3600 * 1000) return false;\n  s.uyarilar[anahtar] = simdi;\n  return true;\n};\n\n// === AJAN HATASI: çağrılan ajan yanıt vermezse orkestratör çökmez; 'failure' kaydı + hocaya dostça mesaj ===\nconst dugum = $prevNode.name;\nconst s = hataSiniflandir($json.error || $json, dugum);\nconst ajan = /Veri/.test(dugum) ? 'veri-toplama-ajani' : 'analiz-ajani';\nconst ajanAdi = ajan === 'veri-toplama-ajani' ? 'Veri Toplama Ajanı' : 'Analiz Ajanı';\nconst d = $('Yaklaşan Dersi Bul').first().json;\nreturn [{ json: { ...s, akis: 'Ders Hazırlık – Orkestratör', dugum, kaynak: 'Akış içi hata dalı',\n  ajan, ajanAdi, ders: d.konu || d.mesaj_veri?.content?.konu || 'yaklaşan ders',\n  zaman: $now.setZone('Europe/Istanbul').toFormat('yyyy-MM-dd HH:mm:ss'),\n  conversation_id: d.conversation_id || '-' } }];"
+      },
+      "name": "Ajan Hatasını Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        1264
+      ],
+      "id": "5d73803d-08bb-438d-ac48-43160c755208"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hata_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tarih": "={{ $now.setZone('Europe/Istanbul').toFormat('yyyy-MM-dd HH:mm') }}",
+            "Akis": "={{ $json.akis }}",
+            "Dugum": "={{ $json.dugum }}",
+            "Tur": "={{ $json.baslik }}",
+            "Servis": "={{ $json.servis }}",
+            "Mesaj": "={{ $json.mesaj }}",
+            "Kaynak": "={{ $json.kaynak }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Tarih",
+              "displayName": "Tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Akis",
+              "displayName": "Akis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Dugum",
+              "displayName": "Dugum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tur",
+              "displayName": "Tur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Servis",
+              "displayName": "Servis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Mesaj",
+              "displayName": "Mesaj",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Kaynak",
+              "displayName": "Kaynak",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Ajan Hatasını Hata_Log'a Yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2224,
+        1264
+      ],
+      "id": "e78d6343-5f23-4bc1-abdd-7fb3ba121364",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ajan_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Zaman": "={{ $('Ajan Hatasını Hazırla').item.json.zaman }}",
+            "Conversation_ID": "={{ $('Ajan Hatasını Hazırla').item.json.conversation_id }}",
+            "Gonderen": "={{ $('Ajan Hatasını Hazırla').item.json.ajan }}",
+            "Alici": "orkestrator",
+            "Performative": "failure",
+            "Ozet": "={{ $('Ajan Hatasını Hazırla').item.json.ajanAdi + ' yanıt veremedi: ' + $('Ajan Hatasını Hazırla').item.json.baslik }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Zaman",
+              "displayName": "Zaman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Conversation_ID",
+              "displayName": "Conversation_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Gonderen",
+              "displayName": "Gonderen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Alici",
+              "displayName": "Alici",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Performative",
+              "displayName": "Performative",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Ozet",
+              "displayName": "Ozet",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Failure Mesajını Logla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2448,
+        1264
+      ],
+      "id": "80fe6444-daf2-4a87-8af2-c997182f7b94",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Ayarları Oku').first().json.Hoca_Email || 'ogretmen@ornek.com' }}",
+        "subject": "=[Eğitim Asistanı] Bu haftanın ders brifingi hazırlanamadı",
+        "emailType": "text",
+        "message": "={{ (() => { const s = $('Ajan Hatasını Hazırla').item.json; return `Hocam,\\n\\n\"${s.ders}\" dersi için bu hafta brifing hazırlayamadım, çünkü ${s.ajanAdi} yanıt vermedi. Dersinizi her zamanki gibi yapabilirsiniz; öğrenci değerlendirmeleri ve koç bu sorundan etkilenmiyor.\\n\\nHata türü: ${s.baslik} (${s.servis})\\nTeknik mesaj: ${s.mesaj}\\n\\nNe yapmalı?\\n${s.adimlar}`; })() }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Hocaya Brifing Hazırlanamadı Bildir",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2672,
+        1248
+      ],
+      "webhookId": "710effee-95aa-4eb2-9906-645ccea8a44e",
+      "id": "43c5c2ec-2eca-49f8-8210-8767f99afc6e",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Her Pazar 09:00": {
+      "main": [
+        [
+          {
+            "node": "Ayarlar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ayarlar": {
+      "main": [
+        [
+          {
+            "node": "Ayarları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ayarları Oku": {
+      "main": [
+        [
+          {
+            "node": "Ders Takvimini Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ders Takvimini Oku": {
+      "main": [
+        [
+          {
+            "node": "Kavramları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kavramları Oku": {
+      "main": [
+        [
+          {
+            "node": "Hakimiyeti Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hakimiyeti Oku": {
+      "main": [
+        [
+          {
+            "node": "Öğrencileri Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Öğrencileri Oku": {
+      "main": [
+        [
+          {
+            "node": "Yaklaşan Dersi Bul",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yaklaşan Dersi Bul": {
+      "main": [
+        [
+          {
+            "node": "Veri Toplama Ajanını Çağır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veri Toplama Ajanını Çağır": {
+      "main": [
+        [
+          {
+            "node": "Analiz Mesajını Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ajan Hatasını Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Mesajını Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Analiz Ajanını Çağır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Ajanını Çağır": {
+      "main": [
+        [
+          {
+            "node": "Analiz Yanıtını Oku",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ajan Hatasını Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Yanıtını Oku": {
+      "main": [
+        [
+          {
+            "node": "Ek Veri İstendi mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ek Veri İstendi mi?": {
+      "main": [
+        [
+          {
+            "node": "Veri Ajanını Yeniden Çağır",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Brifingi Seç",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veri Ajanını Yeniden Çağır": {
+      "main": [
+        [
+          {
+            "node": "Analiz Mesajını Yeniden Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ajan Hatasını Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Mesajını Yeniden Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Analiz Ajanını Yeniden Çağır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Ajanını Yeniden Çağır": {
+      "main": [
+        [
+          {
+            "node": "Brifingi Seç",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ajan Hatasını Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brifingi Seç": {
+      "main": [
+        [
+          {
+            "node": "Akran Eşleştir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Akran Eşleştir": {
+      "main": [
+        [
+          {
+            "node": "Hocaya Brifing Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hocaya Brifing Gönder": {
+      "main": [
+        [
+          {
+            "node": "Mesaj Logunu Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mesaj Logunu Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Ajan Loguna Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ajan Hatasını Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Ajan Hatasını Hata_Log'a Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ajan Hatasını Hata_Log'a Yaz": {
+      "main": [
+        [
+          {
+            "node": "Failure Mesajını Logla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure Mesajını Logla": {
+      "main": [
+        [
+          {
+            "node": "Hocaya Brifing Hazırlanamadı Bildir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

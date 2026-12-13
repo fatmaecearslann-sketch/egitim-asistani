@@ -1,0 +1,443 @@
+{
+  "name": "ders hazırlık 2.0 – Veri Toplama Ajanı",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ders-veri-toplama",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "55cc811c-ade6-4e68-a9bf-e5af7c0b49d5",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        416
+      ],
+      "webhookId": "61ae43e8-b7e8-4b18-a778-fcb7b0d8faf2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Ajan Anahtarı"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.sorgu + ' when:30d' }}"
+            },
+            {
+              "name": "hl",
+              "value": "tr"
+            },
+            {
+              "name": "gl",
+              "value": "TR"
+            },
+            {
+              "name": "ceid",
+              "value": "TR:tr"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "44b7ee4f-93e0-4ef6-94e7-6250d60aca8b",
+      "name": "Haberleri Çek (Google News RSS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        384,
+        416
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sayfa1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "3e96a8f0-de08-47e4-96bc-4cb37dbc4a66",
+      "name": "Öğrenci Tablosunu Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        608,
+        416
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === VERİYİ BİRLEŞTİR (v2): haberleri birleştirir + sınıfın kavram hakimiyetini İSİMSİZ özetler + yanıt zarfını kurar ===\nconst ac = $('Mesajı Aç').first().json;\nconst c = ac.icerik;\nconst kucuk = s => String(s ?? '').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');\nconst sayi = v => { const t = String(v ?? '').trim().replace(',', '.'); return (t === '' || isNaN(Number(t))) ? null : Number(t); };\nconst coz = s => String(s || '')\n  .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n  .replace(/<[^>]+>/g, '')\n  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/&amp;/g, '&')\n  .trim();\nconst al = (blok, etiket) => {\n  const m = blok.match(new RegExp(`<${etiket}[^>]*>([\\\\s\\\\S]*?)</${etiket}>`, 'i'));\n  return m ? coz(m[1]) : '';\n};\nconst haberAyristir = (xml, adet) => [...String(xml || '').matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)]\n  .map(m => m[1])\n  .map(b => {\n    const kaynak = al(b, 'source');\n    let baslik = al(b, 'title');\n    if (kaynak && baslik.endsWith(' - ' + kaynak)) baslik = baslik.slice(0, -(kaynak.length + 3));   // \"Başlık - Kaynak\" → \"Başlık\"\n    return { baslik, kaynak: kaynak || 'Bilinmiyor', tarih: al(b, 'pubDate'), link: al(b, 'link') };\n  })\n  .filter(h => h.baslik)\n  .slice(0, adet);\nconst adet = Math.min(15, Math.max(1, Number(c.adet) || 8));\n\n// ---- 1) HABERLER: ilk arama + (gerekirse) ajanın kendi kararıyla yaptığı geniş arama ----\nconst kontrol = $('Haber Sayısını Kontrol Et').first().json;\nlet haberler = kontrol.haberler || [];\nlet genisletildi = false;\ntry {\n  const ek = haberAyristir($('Geniş Sorguyla Yeniden Çek').first().json.data, adet);\n  const gorulen = new Set(haberler.map(h => h.baslik));\n  haberler = [...haberler, ...ek.filter(h => !gorulen.has(h.baslik))].slice(0, adet);\n  genisletildi = true;\n} catch (e) { /* geniş arama yapılmadı */ }\n\n// ---- 2) SINIF DURUMU: kavram bazlı, isimsiz özet (öğrenci modeli) ----\nconst onKosul = (Array.isArray(c.on_kosul) ? c.on_kosul : []).map(x => String(x).trim().toUpperCase());\nconst kavramAd = new Map($('Kavramları Oku').all().map(i => i.json).filter(r => r.Kavram_ID)\n  .map(r => [String(r.Kavram_ID).trim().toUpperCase(), String(r.Kavram_Adi || '')]));\nconst satirlar = $('Öğrenci Tablosunu Oku').all().map(i => i.json).filter(r => r.Iletisim_Kanali);\nconst kayitli = new Set(satirlar.map(r => String(r.Iletisim_Kanali).toLowerCase().trim()));\nconst hak = $('Hakimiyeti Oku').all().map(i => i.json).filter(r => r.Email && r.Kavram_ID && kayitli.has(String(r.Email).toLowerCase().trim()));\n\nconst kavramOzeti = onKosul.map(id => {\n  const rs = hak.filter(r => String(r.Kavram_ID).trim().toUpperCase() === id);\n  const sk = rs.map(r => sayi(r.Skor)).filter(x => x !== null);\n  return {\n    kavram_id: id, kavram_adi: kavramAd.get(id) || id,\n    olculen_ogrenci: rs.length,\n    zayif_ogrenci: sk.filter(x => x < 0.5).length,\n    guclu_ogrenci: sk.filter(x => x >= 0.75).length,\n    ortalama_skor: sk.length ? Math.round(100 * sk.reduce((a, b) => a + b, 0) / sk.length) / 100 : null,\n    kalici_yanilgi_ogrenci: rs.filter(r => (sayi(r.Ardisik_Yanilgi) || 0) >= 2).length,\n    ornek_yanilgilar: [...new Set(rs.filter(r => r.Son_Durum === 'yanilgi' && r.Son_Kanit).map(r => String(r.Son_Kanit).slice(0, 160)))].slice(0, 3)\n  };\n});\n\n// Geçiş dönemi: serbest metin yanılgılar (kaç öğrencide görüldüğü)\nconst onKosulKelime = onKosul.flatMap(id => kucuk(kavramAd.get(id) || '').split(/[^\\p{L}]+/u).filter(w => w.length >= 5));\nconst sayac = new Map();\nfor (const r of satirlar) {\n  const metin = String(r.Kavram_Yanilgilari || '').trim();\n  if (!metin || metin.startsWith('#ERROR')) continue;\n  const buOgrenci = new Set();\n  metin.split(' | ').forEach(kayit => kayit.replace(/^(Ödev \\d+|Ek Görev):\\s*/, '').split(';').forEach(y => { const t = y.trim(); if (t.length >= 3) buOgrenci.add(t); }));\n  buOgrenci.forEach(t => { const a = kucuk(t); const e = sayac.get(a) || { ifade: t, ogrenci_sayisi: 0 }; e.ogrenci_sayisi++; sayac.set(a, e); });\n}\nconst yanilgilar = [...sayac.values()]\n  .map(e => ({ ...e, ders_on_kosuluyla_ilgili: onKosulKelime.some(w => kucuk(e.ifade).includes(w)) }))\n  .sort((a, b) => (b.ders_on_kosuluyla_ilgili - a.ders_on_kosuluyla_ilgili) || (b.ogrenci_sayisi - a.ogrenci_sayisi))\n  .slice(0, 10);\n\nconst ortalamalar = satirlar.map(r => sayi(r['Not_Ortalaması'])).filter(x => x !== null);\n\n// ---- 3) YANIT ZARFI ----\nreturn [{\n  json: {\n    performative: 'inform',\n    sender: 'veri-toplama-ajani',\n    receiver: ac.mesaj.sender,\n    conversation_id: ac.mesaj.conversation_id,\n    in_reply_to: ac.mesaj.message_id || '',\n    message_id: `veri-toplama-ajani-${Date.now()}`,\n    timestamp: $now.toISO(),\n    content: {\n      konu: c.konu || '',\n      haber_durumu: kontrol.rss_okundu ? (haberler.length ? 'ok' : 'sonuc_yok') : 'rss_okunamadi',\n      haber_sayisi: haberler.length,\n      haberler,\n      sorgu: ac.sorgu,\n      sorgu_turu: ac.sorgu_turu,\n      genisletildi,\n      sinif: {\n        ogrenci_sayisi: satirlar.length,\n        not_ortalamasi: ortalamalar.length ? Math.round(ortalamalar.reduce((a, b) => a + b, 0) / ortalamalar.length) : null,\n        olculen_ogrenci: new Set(hak.map(r => String(r.Email).toLowerCase().trim())).size,\n        yanilgi_kaydi_olan_ogrenci: satirlar.filter(r => String(r.Kavram_Yanilgilari || '').trim() && !String(r.Kavram_Yanilgilari).startsWith('#ERROR')).length,\n        kavram_ozeti: kavramOzeti,\n        yanilgilar\n      }\n    }\n  }\n}];"
+      },
+      "id": "71a46cd3-9183-4d6a-8fa8-3a800c7a2b79",
+      "name": "Veriyi Birleştir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "10ec2d7c-4527-4703-8ee8-1c0479447360",
+      "name": "Orkestratöre Geri Gönder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2144,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// === MESAJI AÇ: orkestratörden gelen ACL benzeri zarfı doğrular ve içeriği açar ===\n// Zarf: { performative, sender, receiver, conversation_id, message_id, timestamp, content }\nconst m = $json.body || {};\nconst eksik = ['performative', 'sender', 'receiver', 'conversation_id', 'content'].filter(a => m[a] === undefined);\nif (eksik.length) throw new Error(`Veri Toplama Ajanı: geçersiz mesaj, eksik alan: ${eksik.join(', ')}`);\nif (m.receiver !== 'veri-toplama-ajani') throw new Error(`Veri Toplama Ajanı: mesaj başka bir ajana gönderilmiş (${m.receiver})`);\nif (m.performative !== 'request') throw new Error(`Veri Toplama Ajanı: beklenmeyen performative (${m.performative})`);\nconst c = m.content || {};\n// Analiz ajanı belirli anahtar kelimeler istediyse onlarla ara (ajanlar arası müzakere)\nconst ozel = Array.isArray(c.anahtar_kelimeler) && c.anahtar_kelimeler.length\n  ? `(${c.anahtar_kelimeler.slice(0, 5).map(w => `\"${w}\"`).join(' OR ')}) (eğitim OR öğretmen OR öğrenci)`   // eğitim bağlamı zorunlu\n  : '';\nreturn [{ json: { mesaj: m, icerik: c, sorgu: ozel || c.haber_sorgusu || c.konu || 'eğitim teknolojisi', sorgu_turu: ozel ? 'analiz_ajaninin_istegi' : 'ders_takvimi' } }];"
+      },
+      "name": "Mesajı Aç",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        144,
+        416
+      ],
+      "id": "18d6b2a4-8790-461a-88c4-18ca2d9d717f"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Kavram_Hakimiyet",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Hakimiyeti Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        832,
+        416
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "186e6075-6393-4de5-841f-8f6c828b85b7",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Kavramlar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Kavramları Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        416
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "id": "802f6000-2240-4939-a832-d97307a9cfdf",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === HABER SAYISINI KONTROL ET: ajan sonucun yeterli olup olmadığına kendisi karar verir ===\nconst ac = $('Mesajı Aç').first().json;\nconst adet = Math.min(15, Math.max(1, Number(ac.icerik.adet) || 8));\nconst coz = s => String(s || '')\n  .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')\n  .replace(/<[^>]+>/g, '')\n  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/&amp;/g, '&')\n  .trim();\nconst al = (blok, etiket) => {\n  const m = blok.match(new RegExp(`<${etiket}[^>]*>([\\\\s\\\\S]*?)</${etiket}>`, 'i'));\n  return m ? coz(m[1]) : '';\n};\nconst haberAyristir = (xml, adet) => [...String(xml || '').matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)]\n  .map(m => m[1])\n  .map(b => {\n    const kaynak = al(b, 'source');\n    let baslik = al(b, 'title');\n    if (kaynak && baslik.endsWith(' - ' + kaynak)) baslik = baslik.slice(0, -(kaynak.length + 3));   // \"Başlık - Kaynak\" → \"Başlık\"\n    return { baslik, kaynak: kaynak || 'Bilinmiyor', tarih: al(b, 'pubDate'), link: al(b, 'link') };\n  })\n  .filter(h => h.baslik)\n  .slice(0, adet);\nconst xml = String($('Haberleri Çek (Google News RSS)').first().json.data || '');\nconst haberler = haberAyristir(xml, adet);\nreturn [{ json: { haberler, rss_okundu: Boolean(xml), yetersiz: haberler.length < 2 } }];"
+      },
+      "name": "Haber Sayısını Kontrol Et",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        416
+      ],
+      "id": "cfc4d1e8-881a-429b-871b-df05096ab1d8"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "762ffa7d-8058-455e-83c5-ff1a20f6ad87",
+              "leftValue": "={{ $json.yetersiz }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Haber Yetersiz mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        416
+      ],
+      "id": "b770db0e-c565-4ceb-95a7-c37b6aad107d"
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "eğitim öğretmen öğrenci when:14d"
+            },
+            {
+              "name": "hl",
+              "value": "tr"
+            },
+            {
+              "name": "gl",
+              "value": "TR"
+            },
+            {
+              "name": "ceid",
+              "value": "TR:tr"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "name": "Geniş Sorguyla Yeniden Çek",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1712,
+        272
+      ],
+      "id": "8dfd6c13-865c-42d0-8093-f9378741e8b6",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Mesajı Aç",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mesajı Aç": {
+      "main": [
+        [
+          {
+            "node": "Haberleri Çek (Google News RSS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Haberleri Çek (Google News RSS)": {
+      "main": [
+        [
+          {
+            "node": "Öğrenci Tablosunu Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Öğrenci Tablosunu Oku": {
+      "main": [
+        [
+          {
+            "node": "Hakimiyeti Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hakimiyeti Oku": {
+      "main": [
+        [
+          {
+            "node": "Kavramları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kavramları Oku": {
+      "main": [
+        [
+          {
+            "node": "Haber Sayısını Kontrol Et",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Haber Sayısını Kontrol Et": {
+      "main": [
+        [
+          {
+            "node": "Haber Yetersiz mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Geniş Sorguyla Yeniden Çek": {
+      "main": [
+        [
+          {
+            "node": "Veriyi Birleştir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veriyi Birleştir": {
+      "main": [
+        [
+          {
+            "node": "Orkestratöre Geri Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Haber Yetersiz mi?": {
+      "main": [
+        [
+          {
+            "node": "Geniş Sorguyla Yeniden Çek",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Veriyi Birleştir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

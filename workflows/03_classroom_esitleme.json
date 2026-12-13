@@ -1,0 +1,1993 @@
+{
+  "name": "classroom eşitleme (4.0)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "b9c0e756-8644-431a-8273-ea339d5c4f2f",
+      "name": "Her 15 Dakikada",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ayarlar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "430f408a-c100-4e76-bd7e-9c8c8cf8710a",
+      "name": "Ayarları Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        608
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://classroom.googleapis.com/v1/courses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "teacherId",
+              "value": "me"
+            },
+            {
+              "name": "courseStates",
+              "value": "ACTIVE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eaf49453-70c1-4700-b81f-e3ca80b4c216",
+      "name": "Dersleri Getir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        608
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === DERSİ BUL: Ayarlar sekmesindeki ders adını Classroom'da arar ===\nconst k = s => String(s ?? '').trim().toLocaleLowerCase('tr-TR');\nconst ad = k($('Ayarları Oku').first().json.Ders_Adi);\nif (!ad) throw new Error('Ayarlar sekmesinde Ders_Adi boş');\nconst d = $input.all().flatMap(i => i.json.courses || []).find(c => k(c.name) === ad);\nif (!d) throw new Error(`Classroom'da bu adla aktif ders bulunamadı: ${ad}`);\nreturn [{ json: { course_id: d.id, ders_adi: d.name }, pairedItem: { item: 0 } }];"
+      },
+      "id": "a600defe-e0a5-4167-90f4-cc0ca7bd9bc2",
+      "name": "Dersi Bul",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Odevler",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "3bbeb90e-5091-45e4-a72f-468cc68ec7f2",
+      "name": "Ödev Listesini Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        96
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const tarihUtc = s => {\n  const t = String(s ?? '').trim();\n  let m = t.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[ T](\\d{1,2}):(\\d{2}))?/), g;\n  if (m) g = { y: +m[1], a: +m[2], d: +m[3], s: m[4] ?? 23, dk: m[5] ?? 59 };\n  else if ((m = t.match(/^(\\d{1,2})[.\\/](\\d{1,2})[.\\/](\\d{4})(?:[ T](\\d{1,2}):(\\d{2}))?/))) g = { y: +m[3], a: +m[2], d: +m[1], s: m[4] ?? 23, dk: m[5] ?? 59 };\n  else return null;\n  const u = new Date(Date.UTC(g.y, g.a - 1, g.d, +g.s - 3, +g.dk));   // Türkiye saati UTC+3\n  return Number.isNaN(u.getTime()) ? null : u;\n};\n// === AÇILACAKLARI SEÇ: Odevler sekmesindeki yeni satırlar ===\nreturn $input.all().map(i => i.json).filter(r => String(r.Odev_Basligi || '').trim() && !r.CourseWork_ID && !String(r.Durum || '').trim()).map(r => {\n  const u = tarihUtc(r.Son_Teslim);\n  const baslik = String(r.Odev_Basligi).trim();\n  const govde = { title: baslik, description: String(r.Yonerge || ''), workType: 'ASSIGNMENT', state: 'PUBLISHED', maxPoints: 100 };\n  if (u) { govde.dueDate = { year: u.getUTCFullYear(), month: u.getUTCMonth() + 1, day: u.getUTCDate() }; govde.dueTime = { hours: u.getUTCHours(), minutes: u.getUTCMinutes() }; }\n  return { json: { baslik, tarih_gecerli: Boolean(u), govde } };\n});"
+      },
+      "id": "2a1e6506-933f-408d-ab6a-a79524f2994e",
+      "name": "Açılacakları Seç",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c41cc341-cea0-4dd0-875e-2147ebbe8965",
+              "leftValue": "={{ $json.tarih_gecerli }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b15a78a5-028b-45aa-8aba-ecde19cc07ed",
+      "name": "Tarih Geçerli mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://classroom.googleapis.com/v1/courses/{{ $('Dersi Bul').first().json.course_id }}/courseWork",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.govde) }}",
+        "options": {}
+      },
+      "id": "57632725-6c13-41b9-a646-f9f4dbafdcf5",
+      "name": "Classroomda Aç",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1552,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Odevler",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Odev_Basligi": "={{ $('Tarih Geçerli mi?').all()[$itemIndex].json.baslik }}",
+            "Durum": "={{ $json.id ? 'Acildi' : 'Hata: ' + ($json.error?.message || 'Classroom ödevi açamadı') }}",
+            "CourseWork_ID": "={{ $json.id || '' }}",
+            "Classroom_Linki": "={{ $json.alternateLink || '' }}"
+          },
+          "matchingColumns": [
+            "Odev_Basligi"
+          ],
+          "schema": [
+            {
+              "id": "Odev_Basligi",
+              "displayName": "Odev_Basligi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Yonerge",
+              "displayName": "Yonerge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Son_Teslim",
+              "displayName": "Son_Teslim",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tur",
+              "displayName": "Tur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Durum",
+              "displayName": "Durum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CourseWork_ID",
+              "displayName": "CourseWork_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Classroom_Linki",
+              "displayName": "Classroom_Linki",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "185013ec-4f88-4007-9eee-b1b6d99f4b2d",
+      "name": "Ödev Kaydını Güncelle",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Odevler",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Odev_Basligi": "={{ $json.baslik }}",
+            "Durum": "Hata: Son_Teslim tarihi okunamadı (örnek: 2026-12-01 23:59)"
+          },
+          "matchingColumns": [
+            "Odev_Basligi"
+          ],
+          "schema": [
+            {
+              "id": "Odev_Basligi",
+              "displayName": "Odev_Basligi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Yonerge",
+              "displayName": "Yonerge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Son_Teslim",
+              "displayName": "Son_Teslim",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tur",
+              "displayName": "Tur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Durum",
+              "displayName": "Durum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CourseWork_ID",
+              "displayName": "CourseWork_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Classroom_Linki",
+              "displayName": "Classroom_Linki",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e258a2f7-5327-41af-93ff-b5f27baabe1c",
+      "name": "Tarih Hatasını Yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1552,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://classroom.googleapis.com/v1/courses/{{ $json.course_id }}/students",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}"
+            }
+          }
+        }
+      },
+      "id": "7343ca3d-a5cd-4264-9c63-5fd18a6237a0",
+      "name": "Sınıf Listesini Getir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sayfa1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "44800ec3-8ed1-424a-9550-5a7bc8369b30",
+      "name": "Öğrencileri Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1104,
+        400
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === YENİ ÖĞRENCİLERİ SEÇ: sınıfa katılan ama tabloda olmayan öğrenciler ===\nconst k = s => String(s ?? '').trim().toLowerCase();\nconst var_ = new Set($input.all().map(i => k(i.json.Iletisim_Kanali)).filter(Boolean));\nreturn $('Sınıf Listesini Getir').all().flatMap(i => i.json.students || [])\n  .filter(s => s.profile?.emailAddress && !var_.has(k(s.profile.emailAddress)))\n  .map(s => ({ json: { email: k(s.profile.emailAddress), ogrenci_id: String(s.userId), ogrenci_adi: s.profile?.name?.fullName || 'Öğrenci' } }));"
+      },
+      "id": "08c486e9-67f3-4d05-96bd-a7779394a8db",
+      "name": "Yeni Öğrencileri Seç",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sayfa1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Iletisim_Kanali": "={{ $json.email }}",
+            "Ogrenci_ID": "={{ $json.ogrenci_id }}",
+            "Ogrenci_Adi": "={{ $json.ogrenci_adi }}",
+            "Tamamlanan_Odev_Sayisi": "0"
+          },
+          "matchingColumns": [
+            "Iletisim_Kanali"
+          ],
+          "schema": [
+            {
+              "id": "Iletisim_Kanali",
+              "displayName": "Iletisim_Kanali",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Ogrenci_ID",
+              "displayName": "Ogrenci_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Ogrenci_Adi",
+              "displayName": "Ogrenci_Adi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tamamlanan_Odev_Sayisi",
+              "displayName": "Tamamlanan_Odev_Sayisi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e0c039d2-1b6b-4fde-b785-75f6a3a78de9",
+      "name": "Öğrenciyi Tabloya Ekle",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1552,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://classroom.googleapis.com/v1/courses/{{ $json.course_id }}/courseWork/-/studentSubmissions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "states",
+              "value": "RETURNED"
+            },
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}"
+            }
+          }
+        }
+      },
+      "id": "24bf4f01-3edd-48f8-891c-5356ccdef609",
+      "name": "İade Edilenleri Getir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        704
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Not_Onay",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "15f707ce-16d8-4b50-9f78-11464ef11449",
+      "name": "Onay Kayıtlarını Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1104,
+        704
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === GERİ VERİLENLERİ BUL: hocanın Classroom'da geri verdiği notları yakalar (v4: YZ–hoca farkı da hesaplanır) ===\nconst sayi = v => { const t = String(v ?? '').trim().replace(',', '.'); return (t === '' || isNaN(Number(t))) ? null : Number(t); };\nconst subs = new Map($('İade Edilenleri Getir').all().flatMap(i => i.json.studentSubmissions || []).map(s => [String(s.id), s]));\nconst simdi = $now.setZone('Europe/Istanbul').toFormat('yyyy-MM-dd HH:mm');\nreturn $input.all().map(i => i.json).filter(r => r.Onay_ID).flatMap(r => {\n  const s = subs.get(String(r.Onay_ID));\n  if (!s || typeof s.assignedGrade !== 'number') return [];\n  const ai = sayi(r.AI_Puani);\n  const fark = ai === null ? '' : Math.round((s.assignedGrade - ai) * 10) / 10;\n  // Zaten yayımlanmış, puanı değişmemiş ve farkı yazılmışsa atla (eski kayıtların farkı bir kez geriye dönük doldurulur)\n  if (r.Yayin_Durumu === 'Yayimlandi' && sayi(r.Final_Puan) === s.assignedGrade && String(r.Fark ?? '').trim() !== '') return [];\n  return [{ json: { onay_id: String(r.Onay_ID), email: String(r.Email || '').toLowerCase().trim(), final_puan: s.assignedGrade, fark, yayin_tarihi: simdi } }];\n});"
+      },
+      "id": "714100b5-cbb9-4177-94d5-604df8188efc",
+      "name": "Geri Verilenleri Bul",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Not_Onay",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Onay_ID": "={{ $json.onay_id }}",
+            "Final_Puan": "={{ $json.final_puan }}",
+            "Yayin_Durumu": "Yayimlandi",
+            "Yayin_Tarihi": "={{ $json.yayin_tarihi }}",
+            "Fark": "={{ $json.fark }}"
+          },
+          "matchingColumns": [
+            "Onay_ID"
+          ],
+          "schema": [
+            {
+              "id": "Onay_ID",
+              "displayName": "Onay_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tarih",
+              "displayName": "Tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Kontrol_Oncelik",
+              "displayName": "Kontrol_Oncelik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Kontrol_Bayraklari",
+              "displayName": "Kontrol_Bayraklari",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Ogrenci_Adi",
+              "displayName": "Ogrenci_Adi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Teslim_Turu",
+              "displayName": "Teslim_Turu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Odev_No",
+              "displayName": "Odev_No",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Dosya_Adi",
+              "displayName": "Dosya_Adi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Dosya_Linki",
+              "displayName": "Dosya_Linki",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AI_Puani",
+              "displayName": "AI_Puani",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Puan_Dokumu",
+              "displayName": "Puan_Dokumu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AI_Gerekce",
+              "displayName": "AI_Gerekce",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Karar",
+              "displayName": "Karar",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Final_Puan",
+              "displayName": "Final_Puan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hoca_Yorumu",
+              "displayName": "Hoca_Yorumu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Yayin_Durumu",
+              "displayName": "Yayin_Durumu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Yayin_Tarihi",
+              "displayName": "Yayin_Tarihi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fark",
+              "displayName": "Fark",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "80f90b4a-684d-4ba6-ad8d-ac04a610ead4",
+      "name": "Notu Yayımlandı Yap",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1552,
+        704
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === ÖĞRENCİ NOTLARINI HESAPLA: yayımlanan notlardan ortalamayı baştan kurar ===\nconst yeni = new Map($('Geri Verilenleri Bul').all().map(i => [i.json.onay_id, i.json]));\nconst kayit = $('Onay Kayıtlarını Oku').all().map(i => i.json).filter(r => r.Onay_ID).map(r => {\n  const y = yeni.get(String(r.Onay_ID));\n  return y ? { ...r, Yayin_Durumu: 'Yayimlandi', Final_Puan: y.final_puan } : r;\n});\nreturn [...new Set([...yeni.values()].map(y => y.email))].flatMap(email => {\n  const notlar = kayit.filter(r => String(r.Email).toLowerCase().trim() === email && r.Yayin_Durumu === 'Yayimlandi' && r.Teslim_Turu !== 'Ek Görev' && Number.isFinite(Number(String(r.Final_Puan).replace(',', '.'))))\n    .sort((a, b) => String(a.Tarih).localeCompare(String(b.Tarih))).map(r => Number(String(r.Final_Puan).replace(',', '.')));\n  if (!notlar.length) return [];\n  return [{ json: { email, son_not: notlar[notlar.length - 1], not_ortalamasi: Math.round(notlar.reduce((a, b) => a + b, 0) / notlar.length), not_logu: notlar.join(' | ') } }];\n});"
+      },
+      "id": "b30af06e-184e-40a3-a45b-7a6c42abb144",
+      "name": "Öğrenci Notlarını Hesapla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sayfa1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Iletisim_Kanali": "={{ $json.email }}",
+            "Son_Not": "={{ $json.son_not }}",
+            "Not_Ortalaması": "={{ $json.not_ortalamasi }}",
+            "Odev_Notlari_Logu": "={{ $json.not_logu }}"
+          },
+          "matchingColumns": [
+            "Iletisim_Kanali"
+          ],
+          "schema": [
+            {
+              "id": "Iletisim_Kanali",
+              "displayName": "Iletisim_Kanali",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Son_Not",
+              "displayName": "Son_Not",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Not_Ortalaması",
+              "displayName": "Not_Ortalaması",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Odev_Notlari_Logu",
+              "displayName": "Odev_Notlari_Logu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "af3e590c-2887-4c94-b834-64701cb61de4",
+      "name": "Notu Ana Tabloya Yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1984,
+        704
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://classroom.googleapis.com/v1/courses/{{ $json.course_id }}/courseWork",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "pageToken",
+                    "value": "={{ $response.body.nextPageToken }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.nextPageToken }}"
+            }
+          }
+        }
+      },
+      "id": "7d38c578-6330-4ac6-acf7-481373973763",
+      "name": "Classroom Ödevlerini Getir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        1008
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Odevler",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "1bafbf7a-77fe-4337-adbc-b5346e6734e6",
+      "name": "Kayıtlı Ödevleri Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1104,
+        1008
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === ELLE AÇILANLARI SEÇ: sistemin puan yazamayacağı ödevleri bir kez bildirir ===\nconst bilinen = new Set($input.all().map(i => String(i.json.CourseWork_ID || '')).filter(Boolean));\nconst yeni = $('Classroom Ödevlerini Getir').all().flatMap(i => i.json.courseWork || []).filter(c => !c.associatedWithDeveloper && !bilinen.has(String(c.id)));\nreturn yeni.map(c => ({ json: { id: String(c.id), baslik: c.title, link: c.alternateLink || '' } }));"
+      },
+      "id": "0e6f92fd-df32-41fc-b411-33b5054c1bc6",
+      "name": "Elle Açılanları Seç",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        1008
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Odevler",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Odev_Basligi": "={{ $json.baslik }}",
+            "Durum": "Elle acildi - otomatik degerlendirilmez",
+            "CourseWork_ID": "={{ $json.id }}",
+            "Classroom_Linki": "={{ $json.link }}"
+          },
+          "matchingColumns": [
+            "Odev_Basligi"
+          ],
+          "schema": [
+            {
+              "id": "Odev_Basligi",
+              "displayName": "Odev_Basligi",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Yonerge",
+              "displayName": "Yonerge",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Son_Teslim",
+              "displayName": "Son_Teslim",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Tur",
+              "displayName": "Tur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Durum",
+              "displayName": "Durum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CourseWork_ID",
+              "displayName": "CourseWork_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Classroom_Linki",
+              "displayName": "Classroom_Linki",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1cc5545c-a686-447f-9eeb-f9e39d84baf1",
+      "name": "Elle Açılanı Kaydet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1552,
+        1008
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Ayarları Oku').first().json.Hoca_Email || 'ogretmen@ornek.com' }}",
+        "subject": "=[Eğitim Asistanı] Elle açılan ödev değerlendirilmeyecek",
+        "emailType": "text",
+        "message": "=Hocam,\n\n\"{{ $('Elle Açılanları Seç').all()[$itemIndex].json.baslik }}\" ödevi Classroom'da elle açıldığı için sistem bu ödeve taslak puan yazamaz. Otomatik değerlendirme için ödevi Odevler sekmesine yazarak açın.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fe7bd094-b1a5-4cc5-9207-950eab480817",
+      "name": "Hocaya Elle Açılan Uyarısı",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        1008
+      ],
+      "webhookId": "7c5bfc96-ea82-4187-b8b7-6b8e25b36ae1",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "id": "d387d063-66ae-491d-8dc4-30b09ff1414f",
+      "name": "Her Gün 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        1264
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Not_Onay",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "f005d12c-ab18-4dfb-a288-465348a8fa37",
+      "name": "Bekleyen Notları Oku",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        1264
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === GÜNLÜK KONTROL LİSTESİ: Classroom'da dikkatle bakılacak ödevler ===\nconst temiz = s => String(s ?? '').replace(/[<>]/g, '');\nconst bekleyen = $input.all().map(i => i.json).filter(r => r.Onay_ID && r.Yayin_Durumu !== 'Yayimlandi');\nif (!bekleyen.length) return [];\nconst riskli = bekleyen.filter(r => !String(r.Kontrol_Oncelik).startsWith('3')).sort((a, b) => String(a.Kontrol_Oncelik).localeCompare(String(b.Kontrol_Oncelik)));\nlet metin = `Hocam,\\n\\nClassroom'da kontrol edip geri vermenizi bekleyen ${bekleyen.length} not var.\\nDikkatle bakılması önerilen: ${riskli.length}\\n`;\nif (riskli.length) metin += `\\n${riskli.map(r => `• ${temiz(r.Ogrenci_Adi)} – ${temiz(r.Dosya_Adi)} – Taslak puan: ${temiz(r.AI_Puani)}/100\\n  Neden: ${temiz(r.Kontrol_Bayraklari).slice(0, 300)}\\n  Classroom: ${temiz(r.Dosya_Linki)}`).join('\\n\\n')}\\n`;\n// YZ–hoca uyumu: yayımlanan notlarda yapay zekânın taslak puanı öğretmene ne kadar yakın?\nconst sayi = v => { const t = String(v ?? '').trim().replace(',', '.'); return (t === '' || isNaN(Number(t))) ? null : Number(t); };\nconst yayin = $input.all().map(i => i.json).filter(r => r.Yayin_Durumu === 'Yayimlandi' && sayi(r.AI_Puani) !== null && sayi(r.Final_Puan) !== null);\nif (yayin.length) {\n  const f = yayin.map(r => sayi(r.Final_Puan) - sayi(r.AI_Puani));\n  const mae = f.reduce((a, b) => a + Math.abs(b), 0) / f.length;\n  const ort = f.reduce((a, b) => a + b, 0) / f.length;\n  const ic5 = Math.round(100 * f.filter(x => Math.abs(x) <= 5).length / f.length);\n  metin += `\\n📐 YAPAY ZEKÂ – ÖĞRETMEN UYUMU (${yayin.length} onaylı not)\\nOrtalama mutlak fark: ${mae.toFixed(1)} puan | ±5 puan içinde: %${ic5} | Ortalama yön (siz − YZ): ${ort >= 0 ? '+' : ''}${ort.toFixed(1)}\\n`;\n}\nmetin += `\\nÖğrenciler notlarını siz Classroom'da \"Geri ver\" dedikten sonra görür.`;\nreturn [{ json: { konu: `[Eğitim Asistanı] Kontrol edilecek notlar (${bekleyen.length})`, metin } }];"
+      },
+      "id": "80be04ab-d531-4dad-bfe4-6b25600eb955",
+      "name": "Kontrol Listesini Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        1264
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Ayarları Oku (Akşam)').first().json.Hoca_Email || 'ogretmen@ornek.com' }}",
+        "subject": "={{ $json.konu }}",
+        "emailType": "text",
+        "message": "={{ $json.metin }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "cb86f57b-ae2b-4c3b-94cf-30eaa1cfebe1",
+      "name": "Hocaya Kontrol Listesi",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        1264
+      ],
+      "webhookId": "a906edd1-7671-41f6-ad1f-59e238c9124e",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Ayarlar",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Ayarları Oku (Akşam)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        1264
+      ],
+      "executeOnce": true,
+      "id": "962e53af-c69e-43af-928d-cbe74bd0738a",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst hataSiniflandir = (hata, dugum = '') => {\n  const h = (hata && typeof hata === 'object') ? hata : { message: String(hata || '') };\n  const mesaj = String(h.message || h.description || h.error || JSON.stringify(h)).slice(0, 500);\n  const kod = Number(h.httpCode || h.status || h.statusCode || (mesaj.match(/\\b(401|403|404|429|5\\d\\d)\\b/) || [])[1] || 0);\n  const m = mesaj.toLowerCase(), d = String(dugum).toLowerCase();\n  const servis = (/ajan - |eleştirmen|brifing yaz|deepseek|llm/.test(d) || /deepseek/.test(m)) ? 'DeepSeek'\n    : (/ajanını|webhook/.test(d) || /authorization data is wrong/.test(m)) ? 'Ajan Anahtarı'\n    : 'Google';\n  let tur = 'genel';\n  if (kod === 401 || kod === 403 || /unauthori|forbidden|invalid_grant|invalid api key|authentication|credential|token has been expired|insufficient permission|authorization data is wrong|\\(yetki\\)/.test(m)) tur = 'yetki';\n  else if (kod === 429 || kod === 402 || /rate limit|quota|too many requests|insufficient balance|kota\\/bakiye/.test(m)) tur = 'kota';\n  else if (kod >= 500 || /timeout|timed out|econn|enotfound|socket hang up|unavailable|bad gateway/.test(m)) tur = 'servis';\n  else if (/json|unexpected token|cannot read|undefined|geçersiz|invalid|eksik alan/.test(m)) tur = 'veri';\n  const YETKI = {\n    'Google': \"1) n8n'de sol menüden Credentials (Kimlik bilgileri) bölümünü açın.\\n2) \\\"Google account\\\", \\\"Gmail account\\\" ve \\\"Google Sheets account\\\" kayıtlarını sırayla açın.\\n3) \\\"Sign in with Google\\\" düğmesiyle öğretmen hesabından yeniden izin verin.\\n4) Akışı bir kez elle çalıştırıp kontrol edin.\",\n    'DeepSeek': \"1) platform.deepseek.com adresinde API Keys bölümünden yeni bir anahtar oluşturun; bakiyeyi de kontrol edin.\\n2) n8n → Credentials → \\\"DeepSeek account\\\" kaydını açıp yeni anahtarı yapıştırın.\\n3) Akışı bir kez elle çalıştırın.\",\n    'Ajan Anahtarı': \"1) n8n → Credentials → \\\"Ajan Anahtarı\\\" kaydını açın.\\n2) Orkestratör, Veri Toplama ve Analiz akışlarının aynı kaydı kullandığını kontrol edin.\\n3) Veri Toplama ve Analiz akışlarının yayımda (Published) olduğundan emin olun.\"\n  };\n  const ADIM = {\n    kota: 'Servis kısa sürede çok fazla istek aldı ya da kota/bakiye doldu. Sistem bir sonraki çalışmada kendiliğinden yeniden deneyecek; sorun sürerse kotayı/bakiyeyi kontrol edin.',\n    servis: 'Dış servis geçici olarak yanıt vermiyor. Sistem 3 kez yeniden denedi; bir sonraki çalışmada kendiliğinden tekrar deneyecek. Sizin bir şey yapmanız gerekmiyor.',\n    veri: 'Beklenen biçimde olmayan bir veri geldi. Sheets sekmelerinde sütun adlarının değişmediğini ve hücrelerin doğru biçimde olduğunu kontrol edin.',\n    genel: 'Beklenmeyen bir hata oluştu. Aşağıdaki bağlantıdan yürütmeyi açıp kırmızı düğüme bakın.'\n  };\n  const BASLIK = { yetki: 'Yetkilendirme hatası', kota: 'Kota / istek sınırı', servis: 'Servis erişilemiyor', veri: 'Geçersiz veri', genel: 'Beklenmeyen hata' };\n  const servisSon = (servis === 'Google' && (tur === 'veri' || tur === 'genel')) ? 'Sistem' : servis;\n  return { tur, baslik: BASLIK[tur], servis: servisSon, kod, mesaj, adimlar: tur === 'yetki' ? YETKI[servis] : ADIM[tur] };\n};\n// Aynı uyarı 6 saat içinde tekrar mail olarak gitmesin (her 15 dakikada çalışan akışlar için)\nconst tekrarSiniri = (anahtar, saat = 6) => {\n  const s = $getWorkflowStaticData('global');\n  s.uyarilar = s.uyarilar || {};\n  const simdi = Date.now(), son = s.uyarilar[anahtar] || 0;\n  if (simdi - son < saat * 3600 * 1000) return false;\n  s.uyarilar[anahtar] = simdi;\n  return true;\n};\n\n// === CLASSROOM HATASI: API çağrısı başarısız olunca akış çökmez, hata buraya yönlenir ===\nconst s = hataSiniflandir($json.error || $json, $prevNode.name);\nreturn [{ json: { ...s, akis: 'Classroom Eşitleme', dugum: $prevNode.name, kaynak: 'Akış içi hata dalı',\n  mail_gitsin: tekrarSiniri(`${s.tur}-${s.servis}`, 6) } }];"
+      },
+      "name": "Classroom Hatasını Sınıflandır",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        1168
+      ],
+      "id": "75481348-b6ba-4f45-8923-44debfa50055"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hata_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tarih": "={{ $now.setZone('Europe/Istanbul').toFormat('yyyy-MM-dd HH:mm') }}",
+            "Akis": "={{ $json.akis }}",
+            "Dugum": "={{ $json.dugum }}",
+            "Tur": "={{ $json.baslik }}",
+            "Servis": "={{ $json.servis }}",
+            "Mesaj": "={{ $json.mesaj }}",
+            "Kaynak": "={{ $json.kaynak }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Tarih",
+              "displayName": "Tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Akis",
+              "displayName": "Akis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Dugum",
+              "displayName": "Dugum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tur",
+              "displayName": "Tur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Servis",
+              "displayName": "Servis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Mesaj",
+              "displayName": "Mesaj",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Kaynak",
+              "displayName": "Kaynak",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Classroom Hatasını Logla",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        1168
+      ],
+      "id": "40aeb6c1-550c-4c59-818a-e7386bf22d1e",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "a9529eb2-c5b8-410a-ac7c-ac3c291ca124",
+              "leftValue": "={{ $('Classroom Hatasını Sınıflandır').item.json.mail_gitsin }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Uyarı Gönderilsin mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        896,
+        1168
+      ],
+      "id": "7825c254-67dc-4ac3-b443-a68a3da08ed7"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Ayarları Oku').first().json.Hoca_Email || 'ogretmen@ornek.com' }}",
+        "subject": "=[Eğitim Asistanı] {{ $('Classroom Hatasını Sınıflandır').item.json.baslik }}: Classroom Eşitleme",
+        "emailType": "text",
+        "message": "={{ (() => { const s = $('Classroom Hatasını Sınıflandır').item.json; return `Hocam,\\n\\n\"Classroom Eşitleme\" akışı Google Classroom'a ulaşamadı. Akış durduruldu; öğrencilere eksik ya da yanlış bir şey gönderilmedi.\\n\\nHata türü: ${s.baslik} (${s.servis})\\nAdım: ${s.dugum}\\nTeknik mesaj: ${s.mesaj}\\n\\nNe yapmalı?\\n${s.adimlar}\\n\\nBu uyarı aynı sorun için en fazla 6 saatte bir gönderilir; tüm hatalar Hata_Log sekmesine yazılır.`; })() }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Hocaya Classroom Uyarısı",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        1152
+      ],
+      "webhookId": "41d70c2a-6ad7-4953-9b47-58c085172cfd",
+      "id": "8c5adb49-72ed-4da6-841b-afb522d48f89",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Her 15 Dakikada": {
+      "main": [
+        [
+          {
+            "node": "Ayarları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ayarları Oku": {
+      "main": [
+        [
+          {
+            "node": "Dersleri Getir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dersleri Getir": {
+      "main": [
+        [
+          {
+            "node": "Dersi Bul",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classroom Hatasını Sınıflandır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dersi Bul": {
+      "main": [
+        [
+          {
+            "node": "Ödev Listesini Oku",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sınıf Listesini Getir",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "İade Edilenleri Getir",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Classroom Ödevlerini Getir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ödev Listesini Oku": {
+      "main": [
+        [
+          {
+            "node": "Açılacakları Seç",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Açılacakları Seç": {
+      "main": [
+        [
+          {
+            "node": "Tarih Geçerli mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tarih Geçerli mi?": {
+      "main": [
+        [
+          {
+            "node": "Classroomda Aç",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tarih Hatasını Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classroomda Aç": {
+      "main": [
+        [
+          {
+            "node": "Ödev Kaydını Güncelle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sınıf Listesini Getir": {
+      "main": [
+        [
+          {
+            "node": "Öğrencileri Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Öğrencileri Oku": {
+      "main": [
+        [
+          {
+            "node": "Yeni Öğrencileri Seç",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yeni Öğrencileri Seç": {
+      "main": [
+        [
+          {
+            "node": "Öğrenciyi Tabloya Ekle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İade Edilenleri Getir": {
+      "main": [
+        [
+          {
+            "node": "Onay Kayıtlarını Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Onay Kayıtlarını Oku": {
+      "main": [
+        [
+          {
+            "node": "Geri Verilenleri Bul",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Geri Verilenleri Bul": {
+      "main": [
+        [
+          {
+            "node": "Notu Yayımlandı Yap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notu Yayımlandı Yap": {
+      "main": [
+        [
+          {
+            "node": "Öğrenci Notlarını Hesapla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Öğrenci Notlarını Hesapla": {
+      "main": [
+        [
+          {
+            "node": "Notu Ana Tabloya Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classroom Ödevlerini Getir": {
+      "main": [
+        [
+          {
+            "node": "Kayıtlı Ödevleri Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kayıtlı Ödevleri Oku": {
+      "main": [
+        [
+          {
+            "node": "Elle Açılanları Seç",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elle Açılanları Seç": {
+      "main": [
+        [
+          {
+            "node": "Elle Açılanı Kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elle Açılanı Kaydet": {
+      "main": [
+        [
+          {
+            "node": "Hocaya Elle Açılan Uyarısı",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Her Gün 18:00": {
+      "main": [
+        [
+          {
+            "node": "Ayarları Oku (Akşam)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bekleyen Notları Oku": {
+      "main": [
+        [
+          {
+            "node": "Kontrol Listesini Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kontrol Listesini Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Hocaya Kontrol Listesi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ayarları Oku (Akşam)": {
+      "main": [
+        [
+          {
+            "node": "Bekleyen Notları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classroom Hatasını Sınıflandır": {
+      "main": [
+        [
+          {
+            "node": "Classroom Hatasını Logla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classroom Hatasını Logla": {
+      "main": [
+        [
+          {
+            "node": "Uyarı Gönderilsin mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uyarı Gönderilsin mi?": {
+      "main": [
+        [
+          {
+            "node": "Hocaya Classroom Uyarısı",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

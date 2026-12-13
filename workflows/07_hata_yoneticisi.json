@@ -1,0 +1,261 @@
+{
+  "name": "hata yöneticisi (4.0)",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        16
+      ],
+      "id": "b2d92ffa-d04a-429c-81bd-3604ec429b3e",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "sendTo": "ogretmen@ornek.com",
+        "subject": "=🚨 [Eğitim Asistanı] {{ $('Hatayı Sınıflandır').item.json.baslik }}: {{ $('Hatayı Sınıflandır').item.json.akis }}",
+        "message": "={{ (() => { const s = $('Hatayı Sınıflandır').item.json; const br = t => String(t || '').replace(/\\n/g, '<br>'); return `<div style=\"font-family:Arial,sans-serif;font-size:14px;line-height:1.6\"><p>Hocam, otomasyonda bir hata oluştu.</p><p><b>Hata türü:</b> ${s.baslik} (${s.servis})<br><b>Akış:</b> ${s.akis}<br><b>Hangi adımda:</b> ${s.dugum}<br><b>Teknik mesaj:</b> ${s.mesaj}<br><b>Zaman:</b> ${$now.setZone('Europe/Istanbul').toFormat('dd.MM.yyyy HH:mm')}</p><p><b>Ne yapmalı?</b><br>${br(s.adimlar)}</p><p><a href=\"${s.link || '#'}\">Yürütmeyi n8n'de aç</a></p><p style=\"color:#666;font-size:12px\">Aynı akıştaki aynı tür hata için bu mail en fazla 6 saatte bir gönderilir; tüm hatalar Hata_Log sekmesine yazılır.</p></div>`; })() }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        0
+      ],
+      "id": "ff16c03d-b01e-4090-9ee2-5caafe1246f8",
+      "name": "Hocaya Hata Maili",
+      "webhookId": "782abdbb-81c2-4572-a859-a53339251593",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst hataSiniflandir = (hata, dugum = '') => {\n  const h = (hata && typeof hata === 'object') ? hata : { message: String(hata || '') };\n  const mesaj = String(h.message || h.description || h.error || JSON.stringify(h)).slice(0, 500);\n  const kod = Number(h.httpCode || h.status || h.statusCode || (mesaj.match(/\\b(401|403|404|429|5\\d\\d)\\b/) || [])[1] || 0);\n  const m = mesaj.toLowerCase(), d = String(dugum).toLowerCase();\n  const servis = (/ajan - |eleştirmen|brifing yaz|deepseek|llm/.test(d) || /deepseek/.test(m)) ? 'DeepSeek'\n    : (/ajanını|webhook/.test(d) || /authorization data is wrong/.test(m)) ? 'Ajan Anahtarı'\n    : 'Google';\n  let tur = 'genel';\n  if (kod === 401 || kod === 403 || /unauthori|forbidden|invalid_grant|invalid api key|authentication|credential|token has been expired|insufficient permission|authorization data is wrong|\\(yetki\\)/.test(m)) tur = 'yetki';\n  else if (kod === 429 || kod === 402 || /rate limit|quota|too many requests|insufficient balance|kota\\/bakiye/.test(m)) tur = 'kota';\n  else if (kod >= 500 || /timeout|timed out|econn|enotfound|socket hang up|unavailable|bad gateway/.test(m)) tur = 'servis';\n  else if (/json|unexpected token|cannot read|undefined|geçersiz|invalid|eksik alan/.test(m)) tur = 'veri';\n  const YETKI = {\n    'Google': \"1) n8n'de sol menüden Credentials (Kimlik bilgileri) bölümünü açın.\\n2) \\\"Google account\\\", \\\"Gmail account\\\" ve \\\"Google Sheets account\\\" kayıtlarını sırayla açın.\\n3) \\\"Sign in with Google\\\" düğmesiyle öğretmen hesabından yeniden izin verin.\\n4) Akışı bir kez elle çalıştırıp kontrol edin.\",\n    'DeepSeek': \"1) platform.deepseek.com adresinde API Keys bölümünden yeni bir anahtar oluşturun; bakiyeyi de kontrol edin.\\n2) n8n → Credentials → \\\"DeepSeek account\\\" kaydını açıp yeni anahtarı yapıştırın.\\n3) Akışı bir kez elle çalıştırın.\",\n    'Ajan Anahtarı': \"1) n8n → Credentials → \\\"Ajan Anahtarı\\\" kaydını açın.\\n2) Orkestratör, Veri Toplama ve Analiz akışlarının aynı kaydı kullandığını kontrol edin.\\n3) Veri Toplama ve Analiz akışlarının yayımda (Published) olduğundan emin olun.\"\n  };\n  const ADIM = {\n    kota: 'Servis kısa sürede çok fazla istek aldı ya da kota/bakiye doldu. Sistem bir sonraki çalışmada kendiliğinden yeniden deneyecek; sorun sürerse kotayı/bakiyeyi kontrol edin.',\n    servis: 'Dış servis geçici olarak yanıt vermiyor. Sistem 3 kez yeniden denedi; bir sonraki çalışmada kendiliğinden tekrar deneyecek. Sizin bir şey yapmanız gerekmiyor.',\n    veri: 'Beklenen biçimde olmayan bir veri geldi. Sheets sekmelerinde sütun adlarının değişmediğini ve hücrelerin doğru biçimde olduğunu kontrol edin.',\n    genel: 'Beklenmeyen bir hata oluştu. Aşağıdaki bağlantıdan yürütmeyi açıp kırmızı düğüme bakın.'\n  };\n  const BASLIK = { yetki: 'Yetkilendirme hatası', kota: 'Kota / istek sınırı', servis: 'Servis erişilemiyor', veri: 'Geçersiz veri', genel: 'Beklenmeyen hata' };\n  const servisSon = (servis === 'Google' && (tur === 'veri' || tur === 'genel')) ? 'Sistem' : servis;\n  return { tur, baslik: BASLIK[tur], servis: servisSon, kod, mesaj, adimlar: tur === 'yetki' ? YETKI[servis] : ADIM[tur] };\n};\n// Aynı uyarı 6 saat içinde tekrar mail olarak gitmesin (her 15 dakikada çalışan akışlar için)\nconst tekrarSiniri = (anahtar, saat = 6) => {\n  const s = $getWorkflowStaticData('global');\n  s.uyarilar = s.uyarilar || {};\n  const simdi = Date.now(), son = s.uyarilar[anahtar] || 0;\n  if (simdi - son < saat * 3600 * 1000) return false;\n  s.uyarilar[anahtar] = simdi;\n  return true;\n};\n\n// === HATAYI SINIFLANDIR: hangi akış, hangi adım, ne tür hata, ne yapılmalı ===\nconst e = $json.execution?.error || $json.trigger?.error || {};\nconst akis = $json.workflow?.name || 'Bilinmeyen akış';\nconst dugum = $json.execution?.lastNodeExecuted || e.node?.name || 'Tetikleyici';\nconst s = hataSiniflandir(e, dugum);\nreturn [{ json: { ...s, akis, dugum, kaynak: 'Hata yöneticisi', link: $json.execution?.url || '',\n  mail_gitsin: tekrarSiniri(`${akis}-${s.tur}`, 6) } }];"
+      },
+      "name": "Hatayı Sınıflandır",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        16
+      ],
+      "id": "69a834b4-e76e-48e4-b696-a28f0c24d0a7"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "BURAYA_SHEETS_DOSYA_KIMLIGI",
+          "mode": "list",
+          "cachedResultName": "Egitim_Asistani",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/BURAYA_SHEETS_DOSYA_KIMLIGI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hata_Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tarih": "={{ $now.setZone('Europe/Istanbul').toFormat('yyyy-MM-dd HH:mm') }}",
+            "Akis": "={{ $json.akis }}",
+            "Dugum": "={{ $json.dugum }}",
+            "Tur": "={{ $json.baslik }}",
+            "Servis": "={{ $json.servis }}",
+            "Mesaj": "={{ $json.mesaj }}",
+            "Kaynak": "={{ $json.kaynak }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Tarih",
+              "displayName": "Tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Akis",
+              "displayName": "Akis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Dugum",
+              "displayName": "Dugum",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tur",
+              "displayName": "Tur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Servis",
+              "displayName": "Servis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Mesaj",
+              "displayName": "Mesaj",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Kaynak",
+              "displayName": "Kaynak",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Hata_Log'a Yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        112,
+        16
+      ],
+      "id": "0d4bfb94-bc3a-4b0e-9657-2dc501ab0df8",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "89578245-dc5e-4c73-8695-79c770710954",
+              "leftValue": "={{ $('Hatayı Sınıflandır').item.json.mail_gitsin }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Mail Gönderilsin mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        336,
+        16
+      ],
+      "id": "03f7bb62-12ad-4066-b4bb-1461ae3162ee"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Hatayı Sınıflandır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hatayı Sınıflandır": {
+      "main": [
+        [
+          {
+            "node": "Hata_Log'a Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hata_Log'a Yaz": {
+      "main": [
+        [
+          {
+            "node": "Mail Gönderilsin mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mail Gönderilsin mi?": {
+      "main": [
+        [
+          {
+            "node": "Hocaya Hata Maili",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
