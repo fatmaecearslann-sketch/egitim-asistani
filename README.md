@@ -30,14 +30,16 @@ Her Pazar da iki ajan birlikte çalışarak öğretmene yaklaşan ders için bir
 
 - **workflows/**: Yedi akışın n8n'e aktarılabilir JSON dosyaları
 - **sheets/**: Sistemin ortak hafıza olarak kullandığı Google Sheets dosyasının boş şablonu
-- **docs/Proje_Raporu.pdf**: Projenin ayrıntılı raporu (mimari, kod ve prompt açıklamaları, hata yönetimi, testler, etik)
+- **docs/Proje_Raporu.pdf**: Projenin ayrıntılı raporu (mimari, kod ve prompt açıklamaları, hata yönetimi, geliştirme sürecindeki denemeler, etik)
 - **docs/Kurulum_ve_Kullanim_Kilavuzu.pdf**: Sistemi kendi hesabınızda kurmak için adım adım kılavuz
 - **docs/images/**: Akışların şemaları
+- **test/**: Geliştirme sürecindeki denemelerde kullanılan test akışı, 20 kurgusal deneme ödevi ile cevap anahtarı ve deneme sonuçları
 
 ## Kurmak isterseniz
 
 Kurulumun bütün adımları [Kurulum ve Kullanım Kılavuzu](docs/Kurulum_ve_Kullanim_Kilavuzu.pdf)'nda anlatılıyor. Kısaca:
 
+0. n8n Cloud hesabınız yoksa n8n'i Docker ile kendi bilgisayarınızda ücretsiz çalıştırabilirsiniz (kılavuzda Bölüm 1.3).
 1. Sheets şablonunu Google Drive'a yükleyip Google Sheets'e çevirin.
 2. Google Cloud'da Classroom, Drive, Sheets ve Gmail API'lerini açıp bir OAuth istemcisi oluşturun.
 3. n8n'de Google, Gmail, DeepSeek ve "Ajan Anahtarı" kimlik bilgilerini ekleyin.
@@ -48,9 +50,23 @@ Kurulumun bütün adımları [Kurulum ve Kullanım Kılavuzu](docs/Kurulum_ve_Ku
 
 - Sistem şimdilik yalnızca Google Doküman ve PDF olarak teslim edilen ödevleri okuyabiliyor.
 - Tek öğretmen ve tek ders için kuruldu.
-- Tek bir test öğrencisi hesabıyla denendi. Gerçek bir sınıfta ne kadar iyi çalıştığı henüz ölçülmedi.
+- Henüz gerçek bir sınıfta test edilmedi. Geliştirme sürecinde, cevap anahtarı önceden hazırlanan 20 kurgusal ödev ve tek bir test öğrencisi hesabıyla, iki döngü hâlinde denendi (ayrıntılar aşağıda ve `test/` klasöründe).
 - Öğrenci adları yapay zekâya gönderilmiyor, ama ödev metinleri gönderiliyor. Bu yüzden gerçek öğrencilerle kullanmadan önce okulun onayını almak gerekiyor.
 - Bu depodaki dosyalardan kişisel bilgiler ve e-posta adresleri çıkarıldı. Şifre ve API anahtarları dosyalarda yok, n8n'de ayrı tutuluyor.
+
+## Geliştirme sürecindeki denemeler
+
+Sistem gerçek öğrenci olmadan, kurgusal ödevlerle denendi. 13'ünde bilerek kavram yanılgısı bulunan 20 deneme ödevi yazıldı ve her biri için beklenen puan ile kavram kararları önceden belirlendi. Ödevlerin 14'ü geliştirmede, 6'sı yalnızca düzeltmelerin sınanmasında kullanıldı.
+
+- **Birinci döngü:** Aynı ödevler tekrar tekrar değerlendirildi (tutarlılık), sonuçlar cevap anahtarıyla karşılaştırıldı (doğruluk) ve ödevler Classroom'a teslim edilerek bütün zincir çalıştırıldı (teslim, taslak not, öğretmen onayı, koç). Yerleştirilen yanılgıların büyük bölümü yakalandı; ama değerlendirici ödevde sorulmayan kavramlara da karar veriyor, sınırdaki ödevlerde "hâkim/kısmi" kararı oynuyor ve metinde olmayan sorunlar yazabiliyordu.
+- **İkinci döngü:** Değerlendiricinin talimatı düzeltildi ve hiç kullanılmamış 6 ödevle yeniden sınandı. Kapsam dışı kavram ve uydurma uyarı kalmadı, kavram kararlarının cevap anahtarıyla uyumu arttı.
+- **Geçmiş etkisi:** Öğrencinin olumsuz geçmişi aynı ödevin puanını ortalama 2,6 puan düşürüyordu. "Geçmişe bakma" talimatı bunu düzeltmedi; önceki not ortalaması ve kavram düzeyleri değerlendiriciye hiç gönderilmeyince fark kayboldu.
+
+Sayılar ve ayrıntılar `test/Deneme_Sonuclari.md` dosyasında.
+
+## Sürüm notları
+
+**Ödev Değerlendirme (güncel sürüm):** Değerlendirici yalnızca ödevin kavramlarına karar veriyor; "hâkim/kısmi/yanılgı" için açık ölçüt kullanıyor; metinden alıntılayamadığı sorunu yazmıyor; önceki not ortalaması ve kavram düzeyleri ona gönderilmiyor; yanılgılar kavram koduyla kaydediliyor ve kavram sonradan "hâkim" çıkarsa listeden siliniyor; "az metin" uyarısı ikiye ayrıldı.
 
 ## Geliştiren
 
