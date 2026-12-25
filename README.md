@@ -1,4 +1,4 @@
-# Eğitim Asistanı
+# Öğretmen Onaylı Geri Bildirim Sistemi
 
 Bu proje, Google Classroom'da ders veren bir öğretmenin her hafta tekrar tekrar yaptığı işleri hafifletmek için geliştirildi. n8n üzerinde birlikte çalışan yedi akıştan oluşuyor ve DeepSeek dil modelini kullanıyor.
 
@@ -33,7 +33,7 @@ Her Pazar da iki ajan birlikte çalışarak öğretmene yaklaşan ders için bir
 - **docs/Proje_Raporu.pdf**: Projenin ayrıntılı raporu (mimari, kod ve prompt açıklamaları, hata yönetimi, geliştirme sürecindeki denemeler, etik)
 - **docs/Kurulum_ve_Kullanim_Kilavuzu.pdf**: Sistemi kendi hesabınızda kurmak için adım adım kılavuz
 - **docs/images/**: Akışların şemaları
-- **test/**: Geliştirme sürecindeki denemelerde kullanılan test akışı, 20 kurgusal deneme ödevi ile cevap anahtarı ve deneme sonuçları
+- **test/**: Geliştirme sürecindeki denemelerde kullanılan test akışı, 20 kurgusal deneme ödevi ile bu ödevlerin beklenen değerlendirmeleri ve deneme sonuçları
 
 ## Kurmak isterseniz
 
@@ -50,7 +50,7 @@ Kurulumun bütün adımları [Kurulum ve Kullanım Kılavuzu](docs/Kurulum_ve_Ku
 
 - Sistem şimdilik yalnızca Google Doküman ve PDF olarak teslim edilen ödevleri okuyabiliyor.
 - Tek öğretmen ve tek ders için kuruldu.
-- Henüz gerçek bir sınıfta test edilmedi. Geliştirme sürecinde, cevap anahtarı önceden hazırlanan 20 kurgusal ödev ve tek bir test öğrencisi hesabıyla, iki döngü hâlinde denendi (ayrıntılar aşağıda ve `test/` klasöründe).
+- Henüz gerçek bir sınıfta denenmedi. Geliştirme sürecinde, beklenen değerlendirmesi önceden hazırlanan 20 kurgusal ödev ve tek bir test öğrencisi hesabıyla, iki döngü hâlinde denendi (ayrıntılar aşağıda ve `test/` klasöründe).
 - Öğrenci adları yapay zekâya gönderilmiyor, ama ödev metinleri gönderiliyor. Bu yüzden gerçek öğrencilerle kullanmadan önce okulun onayını almak gerekiyor.
 - Bu depodaki dosyalardan kişisel bilgiler ve e-posta adresleri çıkarıldı. Şifre ve API anahtarları dosyalarda yok, n8n'de ayrı tutuluyor.
 
@@ -59,7 +59,7 @@ Kurulumun bütün adımları [Kurulum ve Kullanım Kılavuzu](docs/Kurulum_ve_Ku
 Sistem gerçek öğrenci olmadan, kurgusal ödevlerle denendi. 13'ünde bilerek kavram yanılgısı bulunan 20 deneme ödevi yazıldı ve her biri için beklenen puan ile kavram kararları önceden belirlendi. Ödevlerin 14'ü geliştirmede, 6'sı yalnızca düzeltmelerin sınanmasında kullanıldı.
 
 - **Birinci döngü:** Aynı ödevler tekrar tekrar değerlendirildi (tutarlılık), sonuçlar beklenen değerlendirmelerle karşılaştırıldı (doğruluk) ve ödevler Classroom'a teslim edilerek bütün zincir çalıştırıldı (teslim, taslak not, öğretmen onayı, erken destek ajanı). Yerleştirilen yanılgıların büyük bölümü yakalandı; ama değerlendirici ödevde sorulmayan kavramlara da karar veriyor, sınırdaki ödevlerde "hâkim/kısmi" kararı oynuyor ve metinde olmayan sorunlar yazabiliyordu.
-- **İkinci döngü:** Değerlendiricinin talimatı düzeltildi ve hiç kullanılmamış 6 ödevle yeniden sınandı. Kapsam dışı kavram ve uydurma uyarı kalmadı, kavram kararlarının cevap anahtarıyla uyumu arttı.
+- **İkinci döngü:** Değerlendiricinin talimatı düzeltildi ve hiç kullanılmamış 6 ödevle yeniden sınandı. Kapsam dışı kavram ve uydurma uyarı kalmadı, kavram kararlarının beklenen değerlendirmelerle uyumu arttı.
 - **Geçmiş etkisi:** Öğrencinin olumsuz geçmişi aynı ödevin puanını ortalama 2,6 puan düşürüyordu. "Geçmişe bakma" talimatı bunu düzeltmedi; önceki not ortalaması ve kavram düzeyleri değerlendiriciye hiç gönderilmeyince fark kayboldu.
 
 Sayılar ve ayrıntılar `test/Deneme_Sonuclari.md` dosyasında.
