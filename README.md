@@ -10,7 +10,7 @@ Projenin en önemli kuralı şu: **yapay zekâ not vermez, not önerir.** Yapay 
 
 Öğrenci Classroom'dan bir ödev teslim ettiğinde sistem ödevi okuyor, bir rubriğe göre puanlıyor ve öğrenciye puansız bir geri bildirim gönderiyor. Puan öğretmenin onayını bekliyor.
 
-Sistem bu sırada öğrencinin hangi kavramı ne kadar bildiğini de takip ediyor. Bunun için Bayesçi Bilgi İzleme yöntemini kullanıyor. Her sabah bu bilgilere ve ders takvimine bakan bir "koç" var. Örneğin bir öğrencinin önümüzdeki derste gerekecek bir kavramda zorlandığını görürse, ders gelmeden ona kısa bir hazırlık e-postası ve ek görev gönderiyor.
+Sistem bu sırada öğrencinin hangi kavramı ne kadar bildiğini de takip ediyor. Bunun için Bayesçi Bilgi İzleme yöntemini kullanıyor. Her sabah bu bilgilere ve ders takvimine bakan bir "erken destek ajanı" var. Örneğin bir öğrencinin önümüzdeki derste gerekecek bir kavramda zorlandığını görürse, ders gelmeden ona kısa bir hazırlık e-postası ve ek görev gönderiyor.
 
 Her Pazar da iki ajan birlikte çalışarak öğretmene yaklaşan ders için bir hazırlık özeti yolluyor. Bu özette sınıfın durumu, konuyla ilgili güncel haberler, etkinlik önerileri ve hangi öğrencilerin birbirine yardım edebileceği yer alıyor.
 
@@ -19,8 +19,8 @@ Her Pazar da iki ajan birlikte çalışarak öğretmene yaklaşan ders için bir
 | Akış | Ne yapıyor? | Ne zaman çalışıyor? |
 |---|---|---|
 | Ödev Değerlendirme | Ödevi puanlıyor, taslak not yazıyor, geri bildirim gönderiyor | 15 dakikada bir |
-| Proaktif Koç | Desteğe ihtiyacı olan öğrenciye e-posta ve ek görev gönderiyor | Her gün 09:00 |
-| Classroom Eşitleme | Ödevleri açıyor, öğrencileri ekliyor, öğretmenin iade ettiği notları işliyor | 15 dakikada bir, 18:00 |
+| Erken Destek Ajanı | Desteğe ihtiyacı olan öğrenciye e-posta ve ek görev gönderiyor | Her gün 09:00 |
+| Classroom Bağlantı Ajanı | Ödevleri açıyor, öğrencileri ekliyor, öğretmenin iade ettiği notları işliyor | 15 dakikada bir, 18:00 |
 | Orkestratör | İki ajanı çağırıp ders hazırlık özetini hazırlatıyor | Her Pazar 09:00 |
 | Veri Toplama Ajanı | Haberleri ve sınıfın durumunu topluyor | Orkestratör çağırınca |
 | Analiz Ajanı | Hazırlık özetini yazıyor ya da ek veri istiyor | Orkestratör çağırınca |
@@ -58,7 +58,7 @@ Kurulumun bütün adımları [Kurulum ve Kullanım Kılavuzu](docs/Kurulum_ve_Ku
 
 Sistem gerçek öğrenci olmadan, kurgusal ödevlerle denendi. 13'ünde bilerek kavram yanılgısı bulunan 20 deneme ödevi yazıldı ve her biri için beklenen puan ile kavram kararları önceden belirlendi. Ödevlerin 14'ü geliştirmede, 6'sı yalnızca düzeltmelerin sınanmasında kullanıldı.
 
-- **Birinci döngü:** Aynı ödevler tekrar tekrar değerlendirildi (tutarlılık), sonuçlar cevap anahtarıyla karşılaştırıldı (doğruluk) ve ödevler Classroom'a teslim edilerek bütün zincir çalıştırıldı (teslim, taslak not, öğretmen onayı, koç). Yerleştirilen yanılgıların büyük bölümü yakalandı; ama değerlendirici ödevde sorulmayan kavramlara da karar veriyor, sınırdaki ödevlerde "hâkim/kısmi" kararı oynuyor ve metinde olmayan sorunlar yazabiliyordu.
+- **Birinci döngü:** Aynı ödevler tekrar tekrar değerlendirildi (tutarlılık), sonuçlar beklenen değerlendirmelerle karşılaştırıldı (doğruluk) ve ödevler Classroom'a teslim edilerek bütün zincir çalıştırıldı (teslim, taslak not, öğretmen onayı, erken destek ajanı). Yerleştirilen yanılgıların büyük bölümü yakalandı; ama değerlendirici ödevde sorulmayan kavramlara da karar veriyor, sınırdaki ödevlerde "hâkim/kısmi" kararı oynuyor ve metinde olmayan sorunlar yazabiliyordu.
 - **İkinci döngü:** Değerlendiricinin talimatı düzeltildi ve hiç kullanılmamış 6 ödevle yeniden sınandı. Kapsam dışı kavram ve uydurma uyarı kalmadı, kavram kararlarının cevap anahtarıyla uyumu arttı.
 - **Geçmiş etkisi:** Öğrencinin olumsuz geçmişi aynı ödevin puanını ortalama 2,6 puan düşürüyordu. "Geçmişe bakma" talimatı bunu düzeltmedi; önceki not ortalaması ve kavram düzeyleri değerlendiriciye hiç gönderilmeyince fark kayboldu.
 
