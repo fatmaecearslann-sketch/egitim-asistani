@@ -9,11 +9,11 @@
 - Saklanan set (exec 14, 6 ödev): yakalama 6/7; yanlış alarm 0; karar uyumu 16/20 (%80); MAE 7.7; yönlü −6; kapsam dışı 1; gereksiz "örnek cevap verilmemiş" notu 3/6.
 
 ## Uçtan uca Classroom (gerçek akışlar)
-- Eşitleme: Sheets'e yazılan 4 satırdan Classroom'da 4 ödev açıldı (ilk denemede Sheets/Gmail/Drive API kapalı → 403; API'ler açıldı).
+- Classroom bağlantı ajanı: Sheets'e yazılan 4 satırdan Classroom'da 4 ödev açıldı (ilk denemede Sheets/Gmail/Drive API kapalı → 403; API'ler açıldı).
 - Değerlendirme (exec 7–10; turda öğrenci başına 1 teslim → 4 tur): O2 55 (AP78, orta), A5 55 (AP52, az metin uyarısı), O1 85 (AP89, uyarı yok), G2 34 (AP59, yüksek; K12 yanlış alarm). Her teslimde: Drive indirme, PDF metin, YZ, taslak not, onay kuyruğu, öğrenci maili, hakimiyet; riskli 3'ünde öğretmene anında uyarı.
 - Gözlemler: eski deneme geçmişi bağlamı kirletti; YZ olmayan sorun uydurdu (O2 "son cümle yarıda", "yönerge yok"); az metin mesajı yanıltıcı ("görsel/taranmış olabilir"); turda tek teslim; kılavuzda API etkinleştirme adımı eksik.
-- Öğretmen onayı (exec 11): O2 55→70 geri verildi; eşitleme "Yayimlandi", fark +15, ortalama güncellendi (eski 70 kaydı ortalamaya karıştı).
-- Koç (exec 12): K11 kalıcı yanılgı tespit, hedef skor 0.178; 24 saat kuralı nedeniyle bekledi ("son 24 saatte değerlendirici ajan iletişim kurdu"). Kural geçici kapatılınca (exec 13): ek görev "Dokuz Durak Kartları: Soruya Göre Sırala, Basınç Dersine Uygula", eleştirmen onayı, Classroom'da açıldı, öğrenci maili, müdahale logu, öğretmen brifingi. Kural sonra geri açıldı.
+- Öğretmen onayı (exec 11): O2 55→70 geri verildi; Classroom bağlantı ajanı "Yayimlandi", fark +15, ortalama güncellendi (eski 70 kaydı ortalamaya karıştı).
+- Erken destek ajanı (exec 12): K11 kalıcı yanılgı tespit, hedef skor 0.178; 24 saat kuralı nedeniyle bekledi ("son 24 saatte değerlendirici ajan iletişim kurdu"). Kural geçici kapatılınca (exec 13): ek görev "Dokuz Durak Kartları: Soruya Göre Sırala, Basınç Dersine Uygula", eleştirmen onayı, Classroom'da açıldı, öğrenci maili, müdahale logu, öğretmen brifingi. Kural sonra geri açıldı.
 
 ## Döngü 2 (v2.0) – değerlendirici talimatında 3 değişiklik
 1. Kapsam: yalnızca hedef kavramlar, her biri için karar zorunlu.
