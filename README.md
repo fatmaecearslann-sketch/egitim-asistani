@@ -20,7 +20,7 @@ Her Pazar da iki ajan birlikte çalışarak öğretmene yaklaşan ders için bir
 |---|---|---|
 | Ödev Değerlendirme | Ödevi puanlıyor, taslak not yazıyor, geri bildirim gönderiyor | 15 dakikada bir |
 | Erken Destek Ajanı | Desteğe ihtiyacı olan öğrenciye e-posta ve ek görev gönderiyor | Her gün 09:00 |
-| Classroom Bağlantı Ajanı | Ödevleri açıyor, öğrencileri ekliyor, öğretmenin iade ettiği notları işliyor | 15 dakikada bir, 18:00 |
+| Senkronizasyon Ajanı | Ödevleri açıyor, öğrencileri ekliyor, öğretmenin iade ettiği notları işliyor | 15 dakikada bir, 18:00 |
 | Orkestratör | İki ajanı çağırıp ders hazırlık özetini hazırlatıyor | Her Pazar 09:00 |
 | Veri Toplama Ajanı | Haberleri ve sınıfın durumunu topluyor | Orkestratör çağırınca |
 | Analiz Ajanı | Hazırlık özetini yazıyor ya da ek veri istiyor | Orkestratör çağırınca |
